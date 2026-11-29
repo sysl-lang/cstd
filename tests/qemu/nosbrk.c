@@ -1,8 +1,7 @@
 /* cstd's default allocator on a bare-metal machine under QEMU whose board supplies no `sbrk`: linked
  * with `tests/board_probe` but never calling `board_heap_init`, so the board's `sbrk` stays out of
- * the link and cstd's ENOSYS default answers. Every allocation must fail with ENOMEM, and so must a
- * float conversion through vsnprintf, whose specifier is the one thing the printf family allocates; a
- * conversion that allocates nothing still prints. */
+ * the link and cstd's ENOSYS default answers. Every allocation must fail with ENOMEM, and the printf
+ * family, which allocates nothing, must still print every conversion, a float's included. */
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -47,9 +46,17 @@ int main(void) {
     }
     char text[16];
     errno = 0;
-    if (into(text, sizeof text, "%.2f", 1.5) != -1 || errno != ENOMEM) {
+    if (into(text, sizeof text, "%.2f", 1.5) != 4 || errno != 0 || text[0] != '1' || text[1] != '.'
+        || text[2] != '5' || text[3] != '0' || text[4] != 0) {
         failures++;
         say("FAIL vsnprintf %f\n");
+    }
+    char wide[32];
+    errno = 0;
+    if (into(wide, sizeof wide, "%e|%g|%a", 1.0, 0.5, 1.0) != 23 || errno != 0 || wide[0] != '1'
+        || wide[12] != '|' || wide[16] != '|' || wide[17] != '0' || wide[22] != '0' || wide[23] != 0) {
+        failures++;
+        say("FAIL vsnprintf %e %g %a\n");
     }
     errno = 0;
     if (into(text, sizeof text, "%d", 42) != 2 || errno != 0 || text[0] != '4' || text[1] != '2' || text[2] != 0) {

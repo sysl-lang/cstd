@@ -1,7 +1,7 @@
 module sh.sysl.cstd
 
 import sysl.fmt.{float_scratch_len, write_real}
-import sysl.text.from_utf8_unchecked
+import sysl.text.str_view
 
 // The float conversions of the printf family: `%f %F %e %E %g %G %a %A`.
 //
@@ -36,13 +36,15 @@ private specifier(sp: Spec, into: *[12]u8) -> usize
     n
 
 // One float conversion of `x` under `sp`, with `scratch` to work in. A refusal -- a scratch too short
-// for the digits -- is a failed conversion, which the family answers as `-1`.
+// for the digits -- is a failed conversion, which the family answers as `-1`. The specifier is a view
+// of the frame's own bytes, so nothing is allocated.
+@no_alloc
 private[cstd] emit_float_in(s: *Sink, sp: Spec, x: real, scratch: []u8)
     var text: [12]u8
     val n = specifier(sp, &text)
     val precision = if sp.has_precision then int(sp.precision) else -1
 
-    if write_real(x, s, from_utf8_unchecked(text[0..<n]), int(sp.width), precision, scratch).is_err()
+    if write_real(x, s, str_view(text[0..<n]), int(sp.width), precision, scratch).is_err()
         s.broken = true
 
 // One float conversion of `x` under `sp`. `float_scratch_len` bytes are enough for any double.

@@ -591,15 +591,14 @@ float_scratch_refusal()
     emit_float_in(&short, sp, DBL_MAX_VALUE, tiny[..])
     assert(short.broken)
 
-// A heap of the case's own that can be told to refuse. A float conversion's specifier is the one
-// allocation the family makes, so a refusal there must fail a `v` function the way POSIX says a
-// printf function fails for want of memory, and a conversion that allocates nothing must not notice.
-// `into` and `onto` reach `vsnprintf` and `vdprintf` as a C program does, with a `va_list` of its own.
+// A heap of the case's own that refuses everything and counts what it is asked. The family allocates
+// nothing, so every conversion, a float's included, must print as it does with a heap, leave `errno`
+// alone, and never reach `malloc`. `into` and `onto` reach `vsnprintf` and `vdprintf` as a C program
+// does, with a `va_list` of its own.
 private val refusing_malloc: string = raw"""
     #include <stdarg.h>
-    static int refuse;
-    static _Alignas(16) char arena[64];
-    void *malloc(size_t n) { (void)n; return refuse ? NULL : arena; }
+    static int asked;
+    void *malloc(size_t n) { (void)n; asked++; return NULL; }
     void free(void *p) { (void)p; }
     static int into(char *t, size_t n, const char *fmt, ...) {
         va_list ap;
@@ -617,45 +616,45 @@ private val refusing_malloc: string = raw"""
     }
     """
 
-@test("a float conversion the heap refuses fails vsnprintf and vdprintf with -1 and ENOMEM; an integer one is untouched")
-float_conversion_out_of_memory()
+@test("with a heap that refuses everything, every float conversion of every printf function prints, errno untouched, malloc never asked")
+float_conversion_without_heap()
     c_case(raw"""
-        char t[32];
+        char t[64];
         errno = 0;
         say_int(into(t, sizeof t, "<%.1f>", 2.5));
         say_str(t);
-        say_int(errno);
-        refuse = 1;
-        say_int(into(t, sizeof t, "<%.1f>", 2.5));
-        say_int(errno);
-        errno = 0;
-        say_int(into(t, sizeof t, "%e", 1.0));
-        say_int(errno);
-        errno = 0;
+        say_int(into(t, sizeof t, "%e|%E|%G|%A", 1.0, 1e300, 1e-10, 0.5));
+        say_str(t);
+        say_int(snprintf(t, sizeof t, "%-8.3F|%+g|%#a", 3.14159, 2.0, 1.0));
+        say_str(t);
+        say_int(sprintf(t, "%010.2e", -12.5));
+        say_str(t);
         say_int(onto(1, "%g\n", 1.0));
-        say_int(errno);
-        errno = 0;
+        say_int(dprintf(1, "%.0f\n", 7.5));
+        say_int(printf("%a\n", 2.0));
         say_int(into(t, sizeof t, "<%d %s>", 7, "x"));
         say_str(t);
         say_int(errno);
-        refuse = 0;
-        say_int(into(t, sizeof t, "<%.1f>", 2.5));
-        say_str(t);
+        say_int(asked);
         """, raw"""
         5
         <2.5>
-        0
-        -1
-        12
-        -1
-        12
-        -1
-        12
+        39
+        1.000000e+00|1.000000E+300|1E-10|0X1P-1
+        19
+        3.142   |+2|0x1.p+0
+        10
+        -01.25e+01
+        1
+        2
+        8
+        2
+        0x1p+1
+        7
         5
         <7 x>
         0
-        5
-        <2.5>
+        0
         """, refusing_malloc)
 
 private val DBL_MAX_VALUE: real = 1.7976931348623157e308

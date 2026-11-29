@@ -7,9 +7,9 @@ import sysl.c.{va_arg, va_end, va_start}
 // `write`. There is no `FILE` here, so `printf` is `dprintf` to descriptor 1.
 //
 // A descriptor's output is gathered in a fixed buffer on the stack and handed to `write` each time
-// it fills, and once more at the end; memory output goes straight into the caller's buffer. The one
-// allocation is a float conversion's specifier (`printf_float.sysl`). A heap that refuses it fails a
-// `v` function as POSIX says, -1 with `errno` `ENOMEM`; in the four that take `...` it is a trap.
+// it fills, and once more at the end; memory output goes straight into the caller's buffer. Nothing
+// allocates, which every function of the family promises with `@no_alloc`, so no call can fail for
+// want of memory and the family works where there is no heap.
 //
 // The conversions are C99's `%d %i %u %o %x %X %c %s %p %n %%`, with the flags `- + space # 0`, a
 // width and a precision each written as a number or as `*`, and the lengths `hh h l ll j z t`.
@@ -384,29 +384,26 @@ private to_fd(fd: i32, fmt: *u8, ap: *va_list) -> i32
 // `vsprintf` and `sprintf` trust the caller's buffer to be big enough, as C does.
 private const UNBOUNDED = usize::Max
 
-// What a `v` function answers when the heap refuses a float conversion its specifier.
-@no_alloc
-private out_of_memory() -> i32
-    errno = ENOMEM
-    -1
-
+// Every function of the family is `@no_alloc`: the output gathers on the stack and a float's
+// specifier is a view of the frame's bytes, so no call can be refused memory.
 @export("vsnprintf")
-@out_of_memory(out_of_memory())
+@no_alloc
 vsnprintf(dst: *u8, n: usize, fmt: *u8, ap: va_list) -> i32 = to_memory(dst, n, fmt, &ap)
 
 @export("vsprintf")
-@out_of_memory(out_of_memory())
+@no_alloc
 vsprintf(dst: *u8, fmt: *u8, ap: va_list) -> i32 = to_memory(dst, UNBOUNDED, fmt, &ap)
 
 @export("vdprintf")
-@out_of_memory(out_of_memory())
+@no_alloc
 vdprintf(fd: i32, fmt: *u8, ap: va_list) -> i32 = to_fd(fd, fmt, &ap)
 
 @export("vprintf")
-@out_of_memory(out_of_memory())
+@no_alloc
 vprintf(fmt: *u8, ap: va_list) -> i32 = to_fd(1, fmt, &ap)
 
 @export("snprintf")
+@no_alloc
 snprintf(dst: *u8, n: usize, fmt: *u8, ...) -> i32
     var ap: va_list
     va_start(ap)
@@ -414,6 +411,7 @@ snprintf(dst: *u8, n: usize, fmt: *u8, ...) -> i32
     to_memory(dst, n, fmt, &ap)
 
 @export("sprintf")
+@no_alloc
 sprintf(dst: *u8, fmt: *u8, ...) -> i32
     var ap: va_list
     va_start(ap)
@@ -421,6 +419,7 @@ sprintf(dst: *u8, fmt: *u8, ...) -> i32
     to_memory(dst, UNBOUNDED, fmt, &ap)
 
 @export("dprintf")
+@no_alloc
 dprintf(fd: i32, fmt: *u8, ...) -> i32
     var ap: va_list
     va_start(ap)
@@ -428,6 +427,7 @@ dprintf(fd: i32, fmt: *u8, ...) -> i32
     to_fd(fd, fmt, &ap)
 
 @export("printf")
+@no_alloc
 printf(fmt: *u8, ...) -> i32
     var ap: va_list
     va_start(ap)

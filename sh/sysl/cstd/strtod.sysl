@@ -47,7 +47,7 @@ private settle_float(text: *u8, used: usize, endptr: **u8, infinite: bool, tiny:
         errno = ERANGE
 
 @export("strtod")
-strtod(text: *u8, endptr: **u8) -> real
+strtod(text: *nonnull u8, endptr: **u8) -> real
     val (value, used) = real_prefix(text[0..<strlen(text)])
     val bits = value.bits()
     val biased = (bits >> 52) & 0x7ff
@@ -56,7 +56,7 @@ strtod(text: *u8, endptr: **u8) -> real
     value
 
 @export("strtof")
-strtof(text: *u8, endptr: **u8) -> f32
+strtof(text: *nonnull u8, endptr: **u8) -> f32
     val (value, used) = f32_prefix(text[0..<strlen(text)])
     val bits = value.bits()
     val biased = (bits >> 23) & 0xff
@@ -66,7 +66,7 @@ strtof(text: *u8, endptr: **u8) -> f32
 
 // `atof` is `strtod` with nowhere to say where it stopped, as C defines it.
 @export("atof")
-atof(text: *u8) -> real = strtod(text, null)
+atof(text: *nonnull u8) -> real = strtod(text, null)
 
 // `strtold` where long double is a double -- arm64 macOS and 32-bit Arm, as for `<math.h>`'s `l`
 // functions (`math_long.sysl`) -- is `strtod` under its own name. Where long double is binary128 it
@@ -74,5 +74,5 @@ atof(text: *u8) -> real = strtod(text, null)
 // last 60 bits of a quad.
 #if (aarch64 && macos) || thumb
 @export("strtold")
-strtold(text: *u8, endptr: **u8) -> real = strtod(text, endptr)
+strtold(text: *nonnull u8, endptr: **u8) -> real = strtod(text, endptr)
 #endif

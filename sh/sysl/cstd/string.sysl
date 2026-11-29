@@ -14,13 +14,13 @@ module sh.sysl.cstd
 // converted to one as C converts it, by its low eight bits (`u8.wrap`).
 
 @export("strlen")
-strlen(s: *u8) -> usize
+strlen(s: *nonnull u8) -> usize
     var n: usize = 0
     while s[n] != 0 do n += 1
     n
 
 @export("strcmp")
-strcmp(a: *u8, b: *u8) -> i32
+strcmp(a: *nonnull u8, b: *nonnull u8) -> i32
     var i: usize = 0
     while a[i] != 0 && a[i] == b[i] do i += 1
     i32(a[i]) - i32(b[i])
@@ -45,13 +45,13 @@ strncpy(dst: *u8, src: *u8, n: usize) -> *u8
     dst
 
 @export("strcat")
-strcat(dst: *u8, src: *u8) -> *u8
+strcat(dst: *nonnull u8, src: *u8) -> *u8
     strcpy(&dst[strlen(dst)], src)
     dst
 
 // Appends at most `n` bytes of `src` and always terminates, so `dst` needs `n + 1` bytes free.
 @export("strncat")
-strncat(dst: *u8, src: *u8, n: usize) -> *u8
+strncat(dst: *nonnull u8, src: *u8, n: usize) -> *u8
     val end = &dst[strlen(dst)]
     val len = strnlen(src, n)
     memcpy(end, src, len)
@@ -80,7 +80,7 @@ strrchr(s: *u8, c: i32) -> *u8
 
 // An empty needle is found at the start of any haystack, the empty one included.
 @export("strstr")
-strstr(haystack: *u8, needle: *u8) -> *u8
+strstr(haystack: *u8, needle: *nonnull u8) -> *u8
     val n = strlen(needle)
     var i: usize = 0
     loop
@@ -297,7 +297,7 @@ stpncpy(dst: *u8, src: *u8, n: usize) -> *u8
 // is written. The answer is the whole length of `src`, so an answer of `size` or more says the copy
 // was cut short.
 @export("strlcpy")
-strlcpy(dst: *u8, src: *u8, size: usize) -> usize
+strlcpy(dst: *u8, src: *nonnull u8, size: usize) -> usize
     val len = strlen(src)
     if size > 0
         val n = len.min(size - 1)
@@ -309,7 +309,7 @@ strlcpy(dst: *u8, src: *u8, size: usize) -> usize
 // length it tried to make, `strnlen(dst, size) + strlen(src)`. A `dst` with no NUL in its first
 // `size` bytes is left exactly as it was.
 @export("strlcat")
-strlcat(dst: *u8, src: *u8, size: usize) -> usize
+strlcat(dst: *u8, src: *nonnull u8, size: usize) -> usize
     val have = strnlen(dst, size)
     if have == size then return size + strlen(src)
     have + strlcpy(&dst[have], src, size - have)
@@ -340,7 +340,7 @@ private duplicate(s: *u8, len: usize) -> *u8
     copy
 
 @export("strdup")
-strdup(s: *u8) -> *u8 = duplicate(s, strlen(s))
+strdup(s: *nonnull u8) -> *u8 =duplicate(s, strlen(s))
 
 // At most `size` bytes of `s`, terminated. It reads no further than `size` bytes, so `s` need not be
 // terminated, and it allocates only what the copy needs.
@@ -350,19 +350,19 @@ strndup(s: *u8, size: usize) -> *u8 = duplicate(s, strnlen(s, size))
 // Only the C locale exists, and its collating order is the order of the bytes as `unsigned char`, so
 // collating is comparing and a transformed string is the string itself.
 @export("strcoll")
-strcoll(a: *u8, b: *u8) -> i32 = strcmp(a, b)
+strcoll(a: *nonnull u8, b: *nonnull u8) -> i32 = strcmp(a, b)
 
 @export("strcoll_l")
-strcoll_l(a: *u8, b: *u8, locale: *u8) -> i32 = strcmp(a, b)
+strcoll_l(a: *nonnull u8, b: *nonnull u8, locale: *u8) -> i32 = strcmp(a, b)
 
 // The transform of `src`, which in the C locale is `src`, copied with its terminator when it fits in
 // `n` bytes. When it does not, `dst` is left untouched (the standard leaves it unspecified), so `dst`
 // may be null when `n` is 0. The answer is the transform's length either way.
 @export("strxfrm")
-strxfrm(dst: *u8, src: *u8, n: usize) -> usize
+strxfrm(dst: *u8, src: *nonnull u8, n: usize) -> usize
     val len = strlen(src)
     if len < n then memcpy(dst, src, len + 1)
     len
 
 @export("strxfrm_l")
-strxfrm_l(dst: *u8, src: *u8, n: usize, locale: *u8) -> usize = strxfrm(dst, src, n)
+strxfrm_l(dst: *u8, src: *nonnull u8, n: usize, locale: *u8) -> usize = strxfrm(dst, src, n)

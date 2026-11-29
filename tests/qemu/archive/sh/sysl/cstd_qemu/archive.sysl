@@ -6,4 +6,4 @@ module sh.sysl.cstd_qemu
 import sh.sysl.cstd.strlen
 
 @export("cstd_qemu_strlen")
-qemu_strlen(s: *u8) -> usize = strlen(s)
+qemu_strlen(s: *nonnull u8) -> usize = strlen(s)

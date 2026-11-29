@@ -69,7 +69,7 @@ require, exported under its C name with `@export`.
   written. `%ls` and `%lc` convert wide characters as `wctomb` does, so one past 0x7F fails the
   call with `EILSEQ`; a count past `INT_MAX` fails it with `EOVERFLOW`. There is no `FILE`:
   `printf`, `puts` and `putchar` write to descriptor 1 and `dprintf` to the one it is given, all
-  through `write`, which the platform supplies; `puts` and `putchar` answer `EOF` when it fails. Output gathers in a 256-byte buffer on the stack. The one allocation is a float conversion's specifier, a few bytes freed before the call returns: where `malloc` refuses it, `vsnprintf`, `vsprintf`, `vdprintf` and `vprintf` answer -1 with `errno` `ENOMEM`, and the four that take `...` trap.
+  through `write`, which the platform supplies; `puts` and `putchar` answer `EOF` when it fails. Output gathers in a 256-byte buffer on the stack and nothing allocates: every function of the family is `@no_alloc`, so none fails for want of memory and all of them work on a board with no heap.
 - Where C leaves a choice, musl's answer is taken, since keel targets musl compatibility: `%p` is
   `%#zx`, so a null pointer prints `0` (glibc prints `(nil)`); `%s` of a null pointer prints
   `(null)`; a conversion C does not define is copied out as written.
@@ -464,7 +464,8 @@ board's `sbrk` over an 8 KiB array (`tests/board_probe/c/board_heap.c`) writes a
 sees `calloc` zero a reused block, `realloc` keep the bytes as it moves, `free` then `malloc` reuse
 the block, `ENOMEM` past the region and from an overflowing `calloc`, and 32 `atexit` handlers (a 33rd
 refused) run last first by `exit` before the board's `_Exit`; `tests/qemu/nosbrk.c`, which leaves the
-board's `sbrk` out of the link, sees `malloc`, `calloc` and `realloc` answer null with `ENOMEM`; and
+board's `sbrk` out of the link, sees `malloc`, `calloc` and `realloc` answer null with `ENOMEM` and `vsnprintf` print float conversions
+regardless; and
 `tests/qemu/sysl_alloc.c` links `tests/alloc_probe` — sysl code filling a growable buffer — into a
 whole image with no `malloc`, `free` or `abort` of its own and gets the right sum.
 

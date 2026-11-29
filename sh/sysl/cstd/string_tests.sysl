@@ -65,6 +65,34 @@ strcmp_orders()
         -1
         """)
 
+// `strlen` and `strcmp` take `*nonnull` pointers while the standard library declares `strlen` with a
+// plain `*u8`, as C code does. The two declarations of one symbol stand together, a call through the
+// looser one reaches cstd's, and a null handed in stops at the export's entry check.
+private extern "strlen" loose_strlen(s: *u8) -> usize
+private extern "strcmp" loose_strcmp(a: *u8, b: *u8) -> i32
+
+@test("strlen and strcmp take *nonnull, beside an extern of the same symbol that takes *u8")
+nonnull_beside_a_loose_extern()
+    assert_eq(loose_strlen(c"four"), 4)
+    assert_eq(strlen(c"four"), 4)
+    assert_eq(loose_strcmp(c"ab", c"ab"), 0)
+    assert(loose_strcmp(c"ab", c"ac") < 0)
+
+@test("a null handed to strlen, strcmp, strdup, strcoll, strxfrm, strstr, strcat, strlcpy, puts or strtod traps at the entry check")
+nonnull_parameters_trap_on_null()
+    for (call, name) in [("strlen(s)", "strlen"), ("strcmp(s, \"a\")", "strcmp"),
+                         ("strcmp(\"a\", s)", "strcmp"), ("strdup(s)", "strdup"),
+                         ("strcoll(\"a\", s)", "strcoll"), ("strxfrm(NULL, s, 0)", "strxfrm"),
+                         ("strstr(\"a\", s)", "strstr"), ("strcat(s, \"a\")", "strcat"),
+                         ("strlcpy(NULL, s, 0)", "strlcpy"), ("puts(s)", "puts"),
+                         ("strtod(s, NULL)", "strtod"), ("atof(s)", "atof")]
+        val ran = c_run(f"char *volatile s = NULL;\nsay_int((int)(long)$call);\n",
+                        "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n")
+        assert(!ran.status.ok(), f"$call returned")
+        assert_eq(ran.text, "", f"$call printed")
+        val err = ran.err.unwrap_or("")
+        assert(err.contains("was handed null for a '*nonnull' parameter") && err.contains(name), f"$call: $err")
+
 @test("strncmp compares at most n bytes and stops at a NUL")
 strncmp_bounds()
     c_case(raw"""

@@ -6,4 +6,4 @@ module sh.sysl.cstd_board_probe
 import sh.sysl.cstd.strlen
 
 @export("cstd_board_probe_strlen")
-probe_strlen(s: *u8) -> usize = strlen(s)
+probe_strlen(s: *nonnull u8) -> usize = strlen(s)
