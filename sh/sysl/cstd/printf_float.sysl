@@ -12,8 +12,8 @@ import sysl.text.str_view
 // sink: the specifier is rebuilt from the parsed `Spec` (flags and the conversion letter, the
 // width and the precision passed as numbers), and `Sink` is the `Writer`.
 //
-// `L` (`long double`) is not taken: cstd has no `long double`, so `%Lf` is a conversion it does
-// not define and is copied out as written, its argument left unread.
+// `L` (`long double`) is a `double` where the target's is (arm64 macOS, 32-bit Arm) and reaches
+// here as one; where it is binary128 `%Lf` is not a conversion cstd defines.
 
 impl Fallible for Sink
     override failed(*self) -> bool = self.broken

@@ -482,16 +482,6 @@ printf_subnormal_tie()
         000
         """, prelude = "#include <float.h>")
 
-// `L` is not taken: there is no `long double` here, so `%Lf` is copied out as written and its
-// argument is not read -- the `%d` after it takes the next one.
-@test("%Lf is not a conversion cstd defines")
-printf_long_double_refused()
-    c_case(raw"""
-        say_f("%Lf|%d", 7);
-        """, raw"""
-        5|%Lf|7|
-        """)
-
 @test("snprintf truncates a float field at every boundary and writes nothing past n")
 snprintf_truncates_floats()
     c_case(raw"""
@@ -573,7 +563,7 @@ printf_strtod_round_trip()
 // conversion needs is refused, and the refusal marks the sink broken, which the family answers -1.
 @test("a float conversion whose scratch is too short is refused and breaks the sink")
 float_scratch_refusal()
-    val sp = Spec(false, false, false, false, false, 0, true, 400, Length.Plain, u8('f'))
+    val sp = Spec(false, false, false, false, false, 0, true, 400, Length.Plain, u8('f'), 0, false, 0, false, 0)
 
     var room: [1200]u8
     var fits: Sink

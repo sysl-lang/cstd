@@ -140,11 +140,11 @@ Findings:
 | `printf` | portable | printf_tests.sysl |
 | `putchar` | portable | stdio_tests.sysl, defaults.c |
 | `puts` | portable | stdio_tests.sysl, defaults.c |
-| `snprintf` | portable | printf_float_tests.sysl, printf_tests.sysl |
+| `snprintf` | portable | printf_float_tests.sysl, printf_numbered_tests.sysl, printf_tests.sysl |
 | `sprintf` | portable | printf_float_tests.sysl, printf_tests.sysl |
 | `vdprintf` | portable | printf_tests.sysl |
 | `vprintf` | portable | printf_tests.sysl |
-| `vsnprintf` | portable | locale_tests.sysl, printf_float_tests.sysl, printf_tests.sysl, string_posix_tests.sysl, string_tests.sysl, time_tests.sysl |
+| `vsnprintf` | portable | locale_tests.sysl, printf_float_tests.sysl, printf_numbered_tests.sysl, printf_tests.sysl, string_posix_tests.sysl, string_tests.sysl, time_tests.sysl |
 | `vsprintf` | portable | printf_tests.sysl |
 
 ## `endian.h`

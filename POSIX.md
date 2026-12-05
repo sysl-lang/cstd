@@ -444,13 +444,12 @@ clang's, **the compiler's**. cstd's `<unistd.h>` does not make `intptr_t` visibl
 
 ## `<stdio.h>`
 
-Shipped, a sixth of it. **There is no `FILE`**, and the README does not rule it out (*`FILE` and the rest of stdio. Buffered streams are not written yet.*), so the stream functions are counted missing, not absent by design. Present: the eight printf functions, `puts` and `putchar`, all writing through an external `write` that the Linux half or a board supplies. The eight printf functions disagree with the standard in two ways (*Declarations that disagree*). **Missing with `FILE`**: `FILE`, `fpos_t`, and this header's `off_t` and `ssize_t`; `BUFSIZ`, `FILENAME_MAX`, `FOPEN_MAX`, `TMP_MAX`, `L_tmpnam`, `L_ctermid`, `_IOFBF`, `_IOLBF` and `_IONBF`; `SEEK_SET`, `SEEK_CUR` and `SEEK_END` (they are in `<unistd.h>` only); and `stdin`, `stdout` and `stderr`. The `FILE` layer is sysl over the `read`, `write`, `lseek`, `open` and `close` hooks cstd already has, so it is (a): `stdin`, `stdout` and `stderr` are exported storage holding the addresses of three static `FILE` objects, which the FFI reference names as constant data, so they link on a board. `sscanf`, `vsscanf`, `fmemopen` and `open_memstream` need no descriptor, and `perror` needs only `write`. `rename` and `renameat` need a new hook (`renameat2`); `popen` and `pclose` need processes.
+Shipped, a sixth of it. **There is no `FILE`**, and the README does not rule it out (*`FILE` and the rest of stdio. Buffered streams are not written yet.*), so the stream functions are counted missing, not absent by design. Present: the eight printf functions, `puts` and `putchar`, all writing through an external `write` that the Linux half or a board supplies. The eight printf functions take every conversion C99 defines and POSIX's numbered ones (`%2$d`, `*3$`). **Missing with `FILE`**: `FILE`, `fpos_t`, and this header's `off_t` and `ssize_t`; `BUFSIZ`, `FILENAME_MAX`, `FOPEN_MAX`, `TMP_MAX`, `L_tmpnam`, `L_ctermid`, `_IOFBF`, `_IOLBF` and `_IONBF`; `SEEK_SET`, `SEEK_CUR` and `SEEK_END` (they are in `<unistd.h>` only); and `stdin`, `stdout` and `stderr`. The `FILE` layer is sysl over the `read`, `write`, `lseek`, `open` and `close` hooks cstd already has, so it is (a): `stdin`, `stdout` and `stderr` are exported storage holding the addresses of three static `FILE` objects, which the FFI reference names as constant data, so they link on a board. `sscanf`, `vsscanf`, `fmemopen` and `open_memstream` need no descriptor, and `perror` needs only `write`. `rename` and `renameat` need a new hook (`renameat2`); `popen` and `pclose` need processes.
 
 | status | functions |
 |---|---|
 | tested (`stdio_tests.sysl`) | **putchar** **puts** |
-| present, disagrees (tested in `printf_float_tests.sysl`) | **snprintf** **sprintf** |
-| present, disagrees (tested in `printf_tests.sysl`) | dprintf **printf** vdprintf **vprintf** **vsnprintf** **vsprintf** |
+| tested (`printf_tests.sysl`, `printf_float_tests.sysl`, `printf_numbered_tests.sysl`) | dprintf **printf** **snprintf** **sprintf** vdprintf **vprintf** **vsnprintf** **vsprintf** |
 | missing (a), large | **clearerr** **fclose** fdopen **feof** **ferror** **fflush** **fgetc** **fgetpos** **fgets** fileno **fopen** **fprintf** **fputc** **fputs** **fread** **freopen** **fscanf** **fseek** fseeko **fsetpos** **ftell** ftello **fwrite** **getc** getc_unlocked **getchar** getchar_unlocked getdelim getline **putc** putc_unlocked putchar_unlocked **rewind** **scanf** **setbuf** **setvbuf** **ungetc** **vfprintf** **vfscanf** **vscanf** |
 | missing (a), medium | fmemopen open_memstream **sscanf** **vsscanf** |
 | missing (a), small | ctermid flockfile ftrylockfile funlockfile **perror** **remove** **tmpfile** **tmpnam** |
@@ -791,7 +790,7 @@ Required functions (and function-like macros), per header and status. Headers th
 | `signal.h` | 22 | 7 | | | 6 | 9 | | | 2 |
 | `spawn.h` | 19 | | | | | 19 | | | 4 |
 | `stdatomic.h` | 28 | | | | | | | 28 | |
-| `stdio.h` | 66 | 2 | | 8 | 52 | 4 | | | |
+| `stdio.h` | 66 | 10 | | | 52 | 4 | | | |
 | `stdlib.h` | 49 | 35 | | | 12 | 2 | | | 23 |
 | `string.h` | 36 | 36 | | | | | | | 1 |
 | `strings.h` | 4 | 4 | | | | | | | 3 |
@@ -820,7 +819,7 @@ Required functions (and function-like macros), per header and status. Headers th
 | `wchar.h` | 74 | | | | 74 | | | | 2 |
 | `wctype.h` | 36 | | | | 36 | | | | |
 | `wordexp.h` | 2 | | | | | 2 | | | |
-| **all of POSIX** | **1093** | **367** | **0** | **8** | **324** | **366** | **0** | **28** | **125** |
+| **all of POSIX** | **1093** | **375** | **0** | **0** | **324** | **366** | **0** | **28** | **125** |
 | **C17's headers** | **539** | **274** | **0** | **6** | **204** | **27** | **0** | **28** | |
 | **C17, mandatory** | **417** | **274** | **0** | **6** | **135** | **2** | **0** | | |
 
@@ -846,13 +845,6 @@ written after the `#include` with the name parenthesised (`size_t (strlen)(const
 deliberately wrong lines in the same run (`strlen` answering `int`, `strtol` taking a `long` base) are
 reported. The disagreements are in behaviour and in types:
 
-- **The printf family** (`printf`, `dprintf`, `sprintf`, `snprintf`, `vprintf`, `vdprintf`, `vsprintf`,
-  `vsnprintf`), in two ways; every other conversion C defines is taken:
-  1. **POSIX's numbered conversions (`%2$d`) are not taken** [CX]: `"<%2$d %1$d>"` is copied out as
-     written and its arguments are not read.
-  2. **`L` is not taken even where `long double` is a `double`** (arm64 macOS, 32-bit Arm), so
-     `%Lf` of `1.5L` writes `%Lf`; C requires it there. Where `long double` is binary128 it is absent by
-     design with `strtold`.
 - **`time_t` is 32 bits on a Cortex-M and on riscv32** (`typedef long time_t`), and POSIX.1-2024 requires
   at least 64 (Austin Group defect 1462). It reaches every declaration that names `time_t`, `struct
   timespec` and `struct stat`: `time`, `mktime`, `timegm`, `gmtime`, `localtime`, `difftime`,
@@ -902,22 +894,21 @@ reported. The disagreements are in behaviour and in types:
 C-required first, small before large; then what the Linux half needs for keel. The board packages
 need nothing further (*What the board packages call*), so they set no order.
 
-1. **The printf disagreements** — `L` where `long double` is a `double` (small); `%n$` (medium: a first pass that reads the types, then a walk with `va_copy`).
-2. **`<signal.h>`'s C half** — `signal`, `raise`, `sig_atomic_t`, `SIG_DFL`/`SIG_IGN`/`SIG_ERR` in the
+1. **`<signal.h>`'s C half** — `signal`, `raise`, `sig_atomic_t`, `SIG_DFL`/`SIG_IGN`/`SIG_ERR` in the
    core, then strong Linux definitions (small); `psignal`, `psiginfo`, `sig2str`, `str2sig` (small).
-3. **Small C gaps** — `asctime`, `ctime`; `aligned_alloc`, `quick_exit`, `at_quick_exit`; `perror`;
+2. **Small C gaps** — `asctime`, `ctime`; `aligned_alloc`, `quick_exit`, `at_quick_exit`; `perror`;
    the thirty `errno` codes; `<stdio.h>`'s constants and the `SEEK_` macros (small each).
-4. **`time_t` to 64 bits** (small to write; a breaking change, design question 6).
-5. **The `FILE` layer** — `fopen` to `vfscanf` over the existing hooks, `stdin`/`stdout`/`stderr`,
+3. **`time_t` to 64 bits** (small to write; a breaking change, design question 6).
+4. **The `FILE` layer** — `fopen` to `vfscanf` over the existing hooks, `stdin`/`stdout`/`stderr`,
    `sscanf` and `vsscanf` first (large; design question 2). This is C's largest gap.
-6. **`<wctype.h>` and `<uchar.h>`** (small), then **`<wchar.h>`**'s memory half (medium) and its stream
+5. **`<wctype.h>` and `<uchar.h>`** (small), then **`<wchar.h>`**'s memory half (medium) and its stream
    half after `FILE` (large).
-7. **`<fenv.h>`** (medium), per processor.
-8. **`<complex.h>`**, then `<tgmath.h>` comes free (large).
-9. **The pure POSIX extras** — `getopt`, `sleep`, `sysconf` and friends, `<libgen.h>`, `<fnmatch.h>`,
+6. **`<fenv.h>`** (medium), per processor.
+7. **`<complex.h>`**, then `<tgmath.h>` comes free (large).
+8. **The pure POSIX extras** — `getopt`, `sleep`, `sysconf` and friends, `<libgen.h>`, `<fnmatch.h>`,
    `<arpa/inet.h>`, the `FD_` macros, `qsort_r`, `reallocarray`, `strfmon` (small to medium); then
    `<search.h>` (medium), `<iconv.h>` (medium), `<regex.h>` (large).
-10. **The Linux half for keel** — the small system calls of `<unistd.h>` and `<sys/stat.h>` (54 and 11,
+9. **The Linux half for keel** — the small system calls of `<unistd.h>` and `<sys/stat.h>` (54 and 11,
     small each, a morning's batch per header); `sigaction` and its waits (medium); `<dirent.h>`,
     `<termios.h>`, `<poll.h>`, `<sys/mman.h>` (small to medium); then `<pthread.h>` and `<threads.h>`
     (large), processes (`fork`, `exec`, `wait`, `<spawn.h>`, large) and sockets (large), after design

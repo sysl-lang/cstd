@@ -1,0 +1,193 @@
+module sh.sysl.cstd
+
+@tests
+
+// The printf family's numbered conversions (`%2$d`, `*3$`) and the `L` length, called from C. Each
+// `say_f` line is the count the call answered, then what it wrote between bars. Every expected value
+// is worked out by hand from POSIX's `fprintf` description.
+
+@test("a numbered conversion reads its own argument, in any order")
+printf_numbered_order()
+    c_case(raw"""
+        say_f("%2$d %2$#x; %1$d %1$#x", 16, 17);
+        say_f("%3$s %1$s %2$s", "a", "b", "c");
+        say_f("%1$d%1$d%1$d", 7);
+        say_f("%2$s%1$c%2$s", 'x', "ab");
+        say_f("%1$s|%1$.1s|%1$5s", "xyz");
+        say_f("(%3$d)(%1$d)(%2$d)", 1, 2, 3);
+        """, raw"""
+        16|17 0x11; 16 0x10|
+        5|c a b|
+        3|777|
+        5|abxab|
+        11|xyz|x|  xyz|
+        9|(3)(1)(2)|
+        """)
+
+@test("a numbered width and precision read their own arguments")
+printf_numbered_stars()
+    c_case(raw"""
+        say_f("%1$*2$d", 42, 6);
+        say_f("%1$-*2$d", 42, 6);
+        say_f("%1$*2$d", 42, -6);
+        say_f("%1$.*2$f", 3.14159, 2);
+        say_f("%3$*1$.*2$f", 8, 3, 2.5);
+        say_f("%1$.*2$d", 7, 3);
+        say_f("%1$.*2$d", 7, -1);
+        say_f("%1$0*2$d", 42, 5);
+        say_f("%2$*1$s|", 4, "ab");
+        """, raw"""
+        6|    42|
+        6|42    |
+        6|42    |
+        4|3.14|
+        8|   2.500|
+        3|007|
+        1|7|
+        5|00042|
+        5|  ab||
+        """)
+
+@test("a numbered conversion takes the flags and every length")
+printf_numbered_lengths()
+    c_case(raw"""
+        say_f("%1$lld %2$hhd %3$zu %4$jd %5$ld", 5000000000LL, 300, (size_t)7, (intmax_t)-9, -3L);
+        say_f("%1$+d|%1$ d", 5);
+        say_f("%1$+d|%1$-4d|%1$04d", 5);
+        say_f("%1$hu %1$u", 65537);
+        say_f("%1$o %1$X %1$#o", 255);
+        say_f("%1$td", (ptrdiff_t)-4);
+        """, raw"""
+        21|5000000000 44 7 -9 -3|
+        5|+5| 5|
+        12|+5|5   |0005|
+        7|1 65537|
+        11|377 FF 0377|
+        2|-4|
+        """)
+
+@test("numbered p, c, s and n")
+printf_numbered_pointers()
+    c_case(raw"""
+        int k = -1;
+        short h = -1;
+        say_f("%1$p", (void *)0x1234);
+        say_f("%1$p", (void *)0);
+        say_f("%1$s", (char *)0);
+        say_f("%1$c%1$c", 'q');
+        say_f("%2$s%1$n!", &k, "abc");
+        say_int(k);
+        say_f("abcd%2$hn%1$d", 9, &h);
+        say_int(h);
+        """, raw"""
+        6|0x1234|
+        1|0|
+        6|(null)|
+        2|qq|
+        4|abc!|
+        3
+        5|abcd9|
+        4
+        """)
+
+@test("numbered floats read their arguments as doubles")
+printf_numbered_floats()
+    c_case(raw"""
+        say_f("%2$f %1$e", 1.5, 2.5);
+        say_f("%1$.1f %2$d %1$g", 0.25, 3);
+        say_f("%3$d %1$a %2$G", 1.0, 100000.0, 4);
+        """, raw"""
+        21|2.500000 1.500000e+00|
+        10|0.2 3 0.25|
+        15|4 0x1p+0 100000|
+        """)
+
+@test("an unknown conversion among numbered ones is copied as written")
+printf_numbered_unknown()
+    c_case(raw"""
+        say_f("%1$d%y", 3);
+        say_f("%0$d");
+        say_f("%1$d%%", 8);
+        """, raw"""
+        3|3%y|
+        4|%0$d|
+        2|8%|
+        """)
+
+@test("a format that is not consistent about numbering fails with -1 and EINVAL")
+printf_numbered_refused()
+    c_case(raw"""
+        char b[40];
+        errno = 0; say_int(snprintf(b, 40, "%1$d %d", 1, 2)); say_int(errno == EINVAL);
+        errno = 0; say_int(snprintf(b, 40, "%d %1$d", 1, 2)); say_int(errno == EINVAL);
+        errno = 0; say_int(snprintf(b, 40, "%2$d", 1, 2)); say_int(errno == EINVAL);
+        errno = 0; say_int(snprintf(b, 40, "%1$d %1$s", 1)); say_int(errno == EINVAL);
+        errno = 0; say_int(snprintf(b, 40, "%33$d", 1)); say_int(errno == EINVAL);
+        errno = 0; say_int(snprintf(b, 40, "%1$*d", 1, 2)); say_int(errno == EINVAL);
+        errno = 0; say_int(snprintf(b, 40, "%1$.*d", 1, 2)); say_int(errno == EINVAL);
+        errno = 0; say_int(snprintf(b, 40, "%d %*2$d", 1, 2)); say_int(errno == EINVAL);
+        say_int(snprintf(b, 40, "%1$d %2$d", 1, 2));
+        """, raw"""
+        -1
+        1
+        -1
+        1
+        -1
+        1
+        -1
+        1
+        -1
+        1
+        -1
+        1
+        -1
+        1
+        -1
+        1
+        3
+        """)
+
+// `L` is taken where `long double` is a `double` (arm64 macOS, 32-bit Arm), and there `%Lf` of `1.5L`
+// is `1.500000`. Where it is binary128 no conversion reads one: `%Lf` is a conversion that is not
+// defined and is copied out as written, its argument left unread.
+#if (aarch64 && macos) || thumb
+@test("L takes a long double argument where it is a double")
+printf_long_double()
+    c_case(raw"""
+        say_f("%Lf|%d", 1.5L, 7);
+        say_f("%Le", 1.5L);
+        say_f("%Lg", 0.0001L);
+        say_f("%10.2Lf|", 3.14159L);
+        say_f("%-10.1LF|", 2.25L);
+        say_f("%La", 1.0L);
+        say_f("%1$Lf %2$d", 2.5L, 9);
+        say_f("%1$*2$.*3$Lf", 2.5L, 7, 1);
+        """, raw"""
+        10|1.500000|7|
+        12|1.500000e+00|
+        6|0.0001|
+        11|      3.14||
+        11|2.2       ||
+        6|0x1p+0|
+        10|2.500000 9|
+        7|    2.5|
+        """)
+#else
+@test("L is not a conversion where long double is binary128")
+printf_long_double_refused()
+    c_case(raw"""
+        say_f("%Lf|%d", 7);
+        """, raw"""
+        5|%Lf|7|
+        """)
+#endif
+
+@test("L with an integer conversion is not defined and is copied out as written")
+printf_long_double_integer()
+    c_case(raw"""
+        say_f("%Ld|%d", 7);
+        say_f("%Lx|%s", "z");
+        """, raw"""
+        5|%Ld|7|
+        5|%Lx|z|
+        """)
