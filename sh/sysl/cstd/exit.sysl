@@ -29,6 +29,24 @@ run_atexit_handlers()
         registered -= 1
         handlers[registered]()
 
+// The handlers `quick_exit` runs: a second table of the same size, kept apart from `atexit`'s.
+private var quick_handlers: [ATEXIT_MAX]*extern() -> unit
+private var quick_registered: usize = 0
+
+// Adds `f` to the handlers `quick_exit` runs: 0, or -1 when all `ATEXIT_MAX` places are taken.
+at_quick_exit_register(f: *extern() -> unit) -> i32
+    if quick_registered == ATEXIT_MAX then return -1
+    quick_handlers[quick_registered] = f
+    quick_registered += 1
+    0
+
+// Runs every handler `at_quick_exit` registered, last registered first, each taken off the list
+// before it is called. `atexit`'s handlers are not run.
+run_quick_exit_handlers()
+    while quick_registered > 0
+        quick_registered -= 1
+        quick_handlers[quick_registered]()
+
 #if freestanding
 
 @export("atexit", weak)
@@ -43,6 +61,14 @@ board_exit(status: i32) -> never
 
 // sysl's `trap`, the processor's trap instruction: a debugger stops on it, and a board's fault
 // handler sees it, where a spin would report nothing.
+@export("at_quick_exit", weak)
+board_at_quick_exit(f: *extern() -> unit) -> i32 = at_quick_exit_register(f)
+
+@export("quick_exit", weak)
+board_quick_exit(status: i32) -> never
+    run_quick_exit_handlers()
+    c_Exit(status)
+
 @export("_Exit", weak)
 board_Exit(status: i32) -> never = trap()
 

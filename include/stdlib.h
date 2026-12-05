@@ -3,7 +3,10 @@
  * The allocator and the exits are cstd's Linux half's (linux/) where a C program for keel or a
  * static Linux program links it; on any other bare-metal target they are weak defaults a board
  * replaces: malloc and its family over sbrk (ENOMEM until the board defines sbrk), exit running the
- * atexit handlers and then _Exit, and _Exit, _exit and abort trapping. */
+ * atexit handlers and then _Exit, and _Exit, _exit and abort trapping. quick_exit runs the handlers
+ * at_quick_exit registered (and not atexit's) and then _Exit. aligned_alloc answers a block aligned
+ * to any power of two, or null with errno EINVAL for an alignment that is not one, and is freed with
+ * free. */
 #ifndef CSTD_STDLIB_H
 #define CSTD_STDLIB_H
 
@@ -73,10 +76,13 @@ void *malloc(size_t n);
 void *calloc(size_t count, size_t size);
 void *realloc(void *p, size_t n);
 void free(void *p);
+void *aligned_alloc(size_t alignment, size_t n);
 _Noreturn void exit(int status);
 _Noreturn void _Exit(int status);
 _Noreturn void abort(void);
 int atexit(void (*fn)(void));
+_Noreturn void quick_exit(int status);
+int at_quick_exit(void (*fn)(void));
 
 #ifdef __cplusplus
 }

@@ -138,5 +138,33 @@ int main(void) {
     check(kept);
     free(step);
 
+    /* aligned_alloc (C 7.24.3.1): every power-of-two alignment, the block holding its bytes, free
+     * taking it back, neighbours untouched; an alignment that is no power of two is EINVAL. */
+    unsigned char *near_before = malloc(40);
+    fill(near_before, 40, 21);
+    for (size_t align = 1; align <= 65536; align *= 2) {
+        for (size_t n = 0; n <= 300; n += 100) {
+            unsigned char *a = aligned_alloc(align, n);
+            check(a != NULL);
+            if (a == NULL) continue;
+            check(((uintptr_t)a % align) == 0);
+            fill(a, n, 33);
+            check(filled(a, n, 33));
+            check(filled(near_before, 40, 21));
+            free(a);
+        }
+    }
+    check(filled(near_before, 40, 21));
+    free(near_before);
+    errno = 0;
+    check(aligned_alloc(24, 100) == NULL && errno == EINVAL);
+    errno = 0;
+    check(aligned_alloc(0, 100) == NULL && errno == EINVAL);
+    errno = 0;
+    check(aligned_alloc(64, SIZE_MAX) == NULL && errno == ENOMEM);
+    void *survivor = aligned_alloc(4096, 5000);
+    check(survivor != NULL && ((uintptr_t)survivor % 4096) == 0);
+    free(survivor);
+
     return done("heap");
 }

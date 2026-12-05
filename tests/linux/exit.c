@@ -18,6 +18,9 @@ static void third(void) { say_line("handler third"); }
 
 static void deep(int status) { exit(status); }
 
+static void quick_first(void) { say_line("quick first"); }
+static void quick_second(void) { say_line("quick second"); }
+
 static int handled;
 static void count(void) { handled++; }
 static void report(void) {
@@ -36,6 +39,22 @@ int main(int argc, char **argv) {
         check(atexit(count) != 0);
         done("table");
         return 0;
+    }
+
+    if (strcmp(how, "quick-table") == 0) {
+        check(at_quick_exit(report) == 0);
+        for (int i = 0; i < 31; i++) check(at_quick_exit(count) == 0);
+        check(at_quick_exit(count) != 0);
+        done("quick-table");
+        quick_exit(0);
+    }
+    if (strcmp(how, "quick") == 0) {
+        /* quick_exit runs only the at_quick_exit handlers, last first, and never atexit's. */
+        check(atexit(first) == 0);
+        check(at_quick_exit(quick_first) == 0);
+        check(at_quick_exit(quick_second) == 0);
+        if (done(how) != 0) return 1;
+        quick_exit(7);
     }
 
     check(atexit(first) == 0);

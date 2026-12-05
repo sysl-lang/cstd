@@ -73,6 +73,10 @@ size_t strftime(char *__restrict s, size_t max, const char *__restrict fmt, cons
 size_t strftime_l(char *__restrict s, size_t max, const char *__restrict fmt, const struct tm *__restrict tm,
                   locale_t locale);
 time_t time(time_t *t);
+char *asctime(const struct tm *tm);
+char *asctime_r(const struct tm *__restrict tm, char *__restrict buf);
+char *ctime(const time_t *t);
+char *ctime_r(const time_t *t, char *buf);
 int timespec_get(struct timespec *ts, int base);
 void tzset(void);
 extern char *tzname[2];

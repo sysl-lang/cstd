@@ -1,0 +1,88 @@
+module sh.sysl.cstd
+
+import sysl.raw.ptr_cast
+
+// `<signal.h>`'s ISO C half: `signal` and `raise`, over a table of handlers.
+//
+// The table holds one action for each of signals 1 to 64, each starting as `SIG_DFL`. `signal` swaps
+// an entry and answers the one it held; `raise` runs it. A handler stays installed while it runs and
+// afterwards (POSIX's `signal`, not the older reset-to-default), so a handler that raises the same
+// signal again is called again.
+//
+// A handler is held as a number, because `SIG_DFL` is 0, `SIG_IGN` is 1 and `SIG_ERR` is the all-ones
+// address, none of which is a function; the C header declares the parameter and answer as the
+// function pointers they are, which are the same word.
+//
+// `raise` is delivery to the calling program alone, which needs no operating system, so it is the
+// same on every machine. The defaults are what POSIX gives a signal no handler has been set for: an
+// ignored signal (`SIGCHLD`, `SIGCONT`, `SIGURG` and `SIGWINCH`) does nothing; `SIGABRT` calls `abort`;
+// any other ends the program with `_Exit`, whose status is the 128 plus the signal number a shell
+// reports. On a bare-metal target both are weak: cstd's Linux half replaces them where `sigaction` makes the
+// kernel deliver.
+
+const SIG_DFL: usize = 0
+const SIG_IGN: usize = 1
+const SIG_ERR: usize = usize::Max
+
+private const SIGABRT: i32 = 6
+private const SIGKILL: i32 = 9
+private const SIGCHLD: i32 = 17
+private const SIGCONT: i32 = 18
+private const SIGSTOP: i32 = 19
+private const SIGURG: i32 = 23
+private const SIGWINCH: i32 = 28
+
+private extern "abort" signal_abort() -> never
+private extern "_Exit" signal_exit(status: i32) -> never
+
+private var actions: [65]usize
+
+private is_signal(sig: i32) -> bool = 1 <= sig <= 64
+
+// Installs `handler` for `sig` and answers the action it replaces. A number that is no signal, one
+// of the two whose action cannot be changed, and `SIG_ERR` as a handler answer `SIG_ERR` with
+// `errno` EINVAL and change nothing.
+private signal_swap(sig: i32, handler: usize) -> usize
+    if !is_signal(sig) || sig == SIGKILL || sig == SIGSTOP || handler == SIG_ERR
+        errno = EINVAL
+        return SIG_ERR
+    val old = actions[usize(sig)]
+    actions[usize(sig)] = handler
+    old
+
+// Delivers `sig` to the program: 0 once it has been handled or ignored, -1 with `errno` EINVAL for a
+// number that is no signal.
+private raise_signal(sig: i32) -> i32
+    if !is_signal(sig)
+        errno = EINVAL
+        return -1
+    val action = actions[usize(sig)]
+    if action == SIG_IGN then return 0
+    if action == SIG_DFL
+        if sig == SIGABRT then signal_abort()
+        if sig == SIGCHLD || sig == SIGCONT || sig == SIGURG || sig == SIGWINCH then return 0
+        signal_exit(128 + sig)
+    val handler: *extern(i32) -> unit = ptr_cast(action)
+    handler(sig)
+    0
+
+// On a bare-metal target both are weak, so a board or cstd's Linux half defines them again over a
+// kernel. Where a C library already exists they are strong, which is what makes the library's own
+// tests reach these and not the host's.
+#if freestanding
+
+@export("signal", weak)
+signal(sig: i32, handler: usize) -> usize = signal_swap(sig, handler)
+
+@export("raise", weak)
+raise(sig: i32) -> i32 = raise_signal(sig)
+
+#else
+
+@export("signal")
+signal(sig: i32, handler: usize) -> usize = signal_swap(sig, handler)
+
+@export("raise")
+raise(sig: i32) -> i32 = raise_signal(sig)
+
+#endif

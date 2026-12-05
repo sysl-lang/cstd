@@ -78,3 +78,69 @@ board_errno_is_one_object()
         assert(!code.contains("TLS") && !code.contains("TPREL"), f"$target:\n$code")
         val table = dump("tests/qemu/archive", target, "cstd", ["-t"])
         assert(!table.contains(".tbss"), f"$target has thread-local storage")
+
+@test("the thirty network, message and state codes POSIX adds are Linux's numbers, each with its strerror line")
+posix_errno_codes()
+    c_case(raw"""
+        out("%d %s\n", EIDRM, strerror(EIDRM));
+        out("%d %s\n", ENOMSG, strerror(ENOMSG));
+        out("%d %s\n", ENOLINK, strerror(ENOLINK));
+        out("%d %s\n", EPROTO, strerror(EPROTO));
+        out("%d %s\n", EMULTIHOP, strerror(EMULTIHOP));
+        out("%d %s\n", EBADMSG, strerror(EBADMSG));
+        out("%d %s\n", EMSGSIZE, strerror(EMSGSIZE));
+        out("%d %s\n", EPROTOTYPE, strerror(EPROTOTYPE));
+        out("%d %s\n", ENOPROTOOPT, strerror(ENOPROTOOPT));
+        out("%d %s\n", EPROTONOSUPPORT, strerror(EPROTONOSUPPORT));
+        out("%d %s\n", ESOCKTNOSUPPORT, strerror(ESOCKTNOSUPPORT));
+        out("%d %s\n", EADDRINUSE, strerror(EADDRINUSE));
+        out("%d %s\n", EADDRNOTAVAIL, strerror(EADDRNOTAVAIL));
+        out("%d %s\n", ENETDOWN, strerror(ENETDOWN));
+        out("%d %s\n", ENETUNREACH, strerror(ENETUNREACH));
+        out("%d %s\n", ENETRESET, strerror(ENETRESET));
+        out("%d %s\n", ECONNABORTED, strerror(ECONNABORTED));
+        out("%d %s\n", ECONNRESET, strerror(ECONNRESET));
+        out("%d %s\n", ENOBUFS, strerror(ENOBUFS));
+        out("%d %s\n", EISCONN, strerror(EISCONN));
+        out("%d %s\n", ENOTCONN, strerror(ENOTCONN));
+        out("%d %s\n", ECONNREFUSED, strerror(ECONNREFUSED));
+        out("%d %s\n", EHOSTUNREACH, strerror(EHOSTUNREACH));
+        out("%d %s\n", EALREADY, strerror(EALREADY));
+        out("%d %s\n", EINPROGRESS, strerror(EINPROGRESS));
+        out("%d %s\n", ESTALE, strerror(ESTALE));
+        out("%d %s\n", EDQUOT, strerror(EDQUOT));
+        out("%d %s\n", ECANCELED, strerror(ECANCELED));
+        out("%d %s\n", EOWNERDEAD, strerror(EOWNERDEAD));
+        out("%d %s\n", ENOTRECOVERABLE, strerror(ENOTRECOVERABLE));
+        """, raw"""
+        43 Identifier removed
+        42 No message of desired type
+        67 Link has been severed
+        71 Protocol error
+        72 Multihop attempted
+        74 Bad message
+        90 Message too long
+        91 Protocol wrong type for socket
+        92 Protocol not available
+        93 Protocol not supported
+        94 Socket type not supported
+        98 Address already in use
+        99 Cannot assign requested address
+        100 Network is down
+        101 Network is unreachable
+        102 Network dropped connection on reset
+        103 Software caused connection abort
+        104 Connection reset by peer
+        105 No buffer space available
+        106 Transport endpoint is already connected
+        107 Transport endpoint is not connected
+        111 Connection refused
+        113 No route to host
+        114 Operation already in progress
+        115 Operation now in progress
+        116 Stale file handle
+        122 Disk quota exceeded
+        125 Operation canceled
+        130 Owner died
+        131 State not recoverable
+        """, "#include <errno.h>\n#include <string.h>\n#include <stdio.h>\n#define out printf\n")

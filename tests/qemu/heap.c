@@ -72,6 +72,19 @@ int main(void) {
     free(z);
     free(NULL);
 
+    unsigned char *al = aligned_alloc(64, 100);
+    check("aligned_alloc 64", al != NULL && ((uintptr_t)al & 63) == 0);
+    for (int i = 0; al && i < 100; i++) al[i] = (unsigned char)i;
+    unsigned char *al2 = aligned_alloc(256, 10);
+    check("aligned_alloc 256", al2 != NULL && ((uintptr_t)al2 & 255) == 0);
+    int kept = al != NULL;
+    for (int i = 0; kept && i < 100; i++) kept &= al[i] == (unsigned char)i;
+    check("aligned blocks do not overlap", kept);
+    free(al2);
+    free(al);
+    errno = 0;
+    check("aligned_alloc non power of two", aligned_alloc(48, 8) == NULL && errno == EINVAL);
+
     check("atexit 1", atexit(first) == 0);
     check("atexit 2", atexit(second) == 0);
     check("atexit 3", atexit(third) == 0);

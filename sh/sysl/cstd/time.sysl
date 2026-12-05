@@ -398,3 +398,60 @@ strftime(dst: *u8, max: usize, fmt: *u8, tm: *Tm) -> usize
 
 @export("strftime_l")
 strftime_l(dst: *u8, max: usize, fmt: *u8, tm: *Tm, locale: *u8) -> usize = strftime(dst, max, fmt, tm)
+
+// `asctime`, `asctime_r`, `ctime` and `ctime_r`: C's fixed 26-byte form, `Sun Sep 16 01:03:52 1973\n`,
+// that is `%.3s %.3s%3d %.2d:%.2d:%.2d %d\n` over the C locale's day and month names, built here
+// because the year is `%d` with no padding where `strftime`'s `%Y` pads to four digits. A weekday or
+// month out of range prints `???`, and fields are read as they are, not normalised. A result that
+// does not fit 26 bytes with its NUL (a year of five digits or a negative one, a field out of range
+// wide enough to push past it) is refused: null with `errno` EOVERFLOW, and the buffer holds the
+// text cut short.
+
+private const ASCTIME_SIZE: usize = 26
+
+// The first three letters of `names[at]`, or `???` where `at` names none.
+private put_abbrev(s: *Sink, names: []const *u8, at: i32)
+    if at < 0 || usize(at) >= names.len then return put_text(s, c"???")
+    put_name(s, names, at, false)
+
+private asctime_into(tm: *Tm, dst: *u8) -> *u8
+    var s = Sink.memory(dst, ASCTIME_SIZE)
+    put_abbrev(&s, DAY_NAMES, tm.tm_wday)
+    s.put(' ')
+    put_abbrev(&s, MONTH_NAMES, tm.tm_mon)
+    put_number(&s, i64(tm.tm_mday), 3, ' ')
+    s.put(' ')
+    put_number(&s, i64(tm.tm_hour), 2, '0')
+    s.put(':')
+    put_number(&s, i64(tm.tm_min), 2, '0')
+    s.put(':')
+    put_number(&s, i64(tm.tm_sec), 2, '0')
+    s.put(' ')
+    put_number(&s, year_of(tm), 1, '0')
+    s.put('\n')
+    dst[s.total.min(ASCTIME_SIZE - 1)] = 0
+    if s.total >= ASCTIME_SIZE
+        errno = EOVERFLOW
+        return null
+    dst
+
+// The one buffer `asctime` and `ctime` answer, which C lets them share.
+private var asctime_buffer: [ASCTIME_SIZE]u8
+
+@export("asctime_r")
+asctime_r(tm: *Tm, dst: *u8) -> *u8 = asctime_into(tm, dst)
+
+@export("asctime")
+asctime(tm: *Tm) -> *u8 = asctime_into(tm, &asctime_buffer[0])
+
+@export("ctime_r")
+ctime_r(t: *Long, dst: *u8) -> *u8
+    var tm: Tm
+    if localtime_r(t, &tm) == null then return null
+    asctime_into(&tm, dst)
+
+@export("ctime")
+ctime(t: *Long) -> *u8
+    val tm = localtime(t)
+    if tm == null then return null
+    asctime_into(tm, &asctime_buffer[0])

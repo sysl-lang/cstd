@@ -1,0 +1,268 @@
+module sh.sysl.cstd
+
+@tests
+
+// `<signal.h>`'s ISO C half (`signal.sysl`): `signal` and `raise` over cstd's own table of handlers,
+// called from C. The expected text and statuses are written out, never asked of the host.
+
+import sysl.process.Status
+
+private val header: string = raw"""
+    #include <signal.h>
+    #include <errno.h>
+    #include <stdint.h>
+
+    static volatile sig_atomic_t calls;
+    static volatile sig_atomic_t last;
+    static void note(int sig) { calls++; last = sig; }
+    static void other(int sig) { calls += 100; last = -sig; }
+    """
+
+@test("sig_atomic_t is an int, SIG_DFL is 0, SIG_IGN is 1, SIG_ERR is -1, and the job-control signals have Linux's numbers")
+signal_constants()
+    c_case(raw"""
+        say_uint(sizeof(sig_atomic_t) == sizeof(int));
+        say_int((intptr_t)SIG_DFL);
+        say_int((intptr_t)SIG_IGN);
+        say_int((intptr_t)SIG_ERR);
+        say_int(SIGCHLD);
+        say_int(SIGCONT);
+        say_int(SIGSTOP);
+        say_int(SIGTSTP);
+        say_int(SIGTTIN);
+        say_int(SIGTTOU);
+        say_int(SIGWINCH);
+        sig_atomic_t a = 0x7fff;
+        say_int(a);
+        """, raw"""
+        1
+        0
+        1
+        -1
+        17
+        18
+        19
+        20
+        21
+        22
+        28
+        32767
+        """, header)
+
+@test("signal answers the action it replaces, SIG_DFL first, and raise calls the handler with the signal number")
+signal_swaps_and_raise_calls()
+    c_case(raw"""
+        say_int(signal(SIGUSR1, note) == SIG_DFL);
+        say_int(raise(SIGUSR1));
+        say_int(calls);
+        say_int(last);
+        say_int(signal(SIGUSR1, other) == note);
+        say_int(raise(SIGUSR1));
+        say_int(calls);
+        say_int(last);
+        say_int(signal(SIGUSR1, SIG_IGN) == other);
+        say_int(signal(SIGUSR1, SIG_DFL) == SIG_IGN);
+        say_int(signal(SIGUSR1, SIG_DFL) == SIG_DFL);
+        """, raw"""
+        1
+        0
+        1
+        10
+        1
+        0
+        101
+        -10
+        1
+        1
+        1
+        """, header)
+
+@test("a handler stays installed after it runs, and raise leaves errno alone")
+signal_handler_persists()
+    c_case(raw"""
+        signal(SIGUSR2, note);
+        errno = 77;
+        for (int i = 0; i < 3; i++) raise(SIGUSR2);
+        say_int(calls);
+        say_int(errno);
+        say_int(signal(SIGUSR2, SIG_DFL) == note);
+        """, raw"""
+        3
+        77
+        1
+        """, header)
+
+@test("each signal's handler is called with its own number, and a handler may raise another signal")
+signal_handler_chains()
+    c_case(raw"""
+        signal(SIGINT, other);
+        signal(SIGTERM, note);
+        signal(SIGHUP, hop);
+        say_int(raise(SIGHUP));
+        say_int(calls);
+        say_int(last);
+        raise(SIGTERM);
+        say_int(calls);
+        say_int(last);
+        """, raw"""
+        0
+        100
+        -2
+        101
+        15
+        """, header + raw"""
+    static void hop(int sig) { raise(SIGINT); }
+    """)
+
+@test("a handler that raises its own signal is called again, to any depth the handler allows")
+signal_handler_recurses()
+    c_case(raw"""
+        signal(SIGHUP, chain);
+        raise(SIGHUP);
+        say_int(calls);
+        """, raw"""
+        4
+        """, header + raw"""
+    static void chain(int sig) { calls++; if (calls < 4) raise(sig); }
+    """)
+
+@test("SIG_IGN makes raise do nothing and answer 0, and a handler is not called for a signal it is not set for")
+signal_ignore()
+    c_case(raw"""
+        signal(SIGUSR1, note);
+        signal(SIGUSR2, SIG_IGN);
+        say_int(raise(SIGUSR2));
+        say_int(calls);
+        say_int(raise(SIGUSR1));
+        say_int(calls);
+        say_int(last);
+        """, raw"""
+        0
+        0
+        0
+        1
+        10
+        """, header)
+
+@test("every signal from 1 to 64 holds its own action, and 64 is a signal")
+signal_every_number()
+    c_case(raw"""
+        int bad = 0;
+        for (int n = 1; n <= 64; n++) {
+            if (n == SIGKILL || n == SIGSTOP) continue;
+            if (signal(n, note) != SIG_DFL) bad = -n;
+        }
+        for (int n = 1; n <= 64; n++) {
+            if (n == SIGKILL || n == SIGSTOP) continue;
+            last = 0;
+            if (raise(n) != 0 || last != n) bad = -n;
+        }
+        say_int(bad);
+        say_int(calls);
+        say_int(signal(64, SIG_IGN) == note);
+        say_int(signal(63, SIG_DFL) == note);
+        say_int(signal(63, SIG_DFL) == SIG_DFL);
+        """, raw"""
+        0
+        62
+        1
+        1
+        1
+        """, header)
+
+@test("signal refuses 0, a negative number, 65, SIGKILL, SIGSTOP and SIG_ERR as a handler with SIG_ERR and EINVAL, changing nothing")
+signal_refusals()
+    c_case(raw"""
+        signal(SIGUSR1, note);
+        int numbers[] = {0, -1, 65, 1000, SIGKILL, SIGSTOP};
+        for (int i = 0; i < 6; i++) {
+            errno = 0;
+            say_int(signal(numbers[i], other) == SIG_ERR);
+            say_int(errno);
+        }
+        errno = 0;
+        say_int(signal(SIGUSR1, SIG_ERR) == SIG_ERR);
+        say_int(errno);
+        say_int(raise(SIGUSR1));
+        say_int(calls);
+        say_int(last);
+        """, raw"""
+        1
+        22
+        1
+        22
+        1
+        22
+        1
+        22
+        1
+        22
+        1
+        22
+        1
+        22
+        0
+        1
+        10
+        """, header)
+
+@test("raise refuses 0, a negative number and 65 with -1 and EINVAL")
+raise_refusals()
+    c_case(raw"""
+        int numbers[] = {0, -1, 65, 1000};
+        for (int i = 0; i < 4; i++) {
+            errno = 0;
+            say_int(raise(numbers[i]));
+            say_int(errno);
+        }
+        """, raw"""
+        -1
+        22
+        -1
+        22
+        -1
+        22
+        -1
+        22
+        """, header)
+
+@test("with SIG_DFL, raise does nothing for SIGCHLD, SIGCONT, SIGURG and SIGWINCH, the signals whose default is to be ignored")
+raise_default_ignored()
+    c_case(raw"""
+        say_int(raise(SIGCHLD));
+        say_int(raise(SIGCONT));
+        say_int(raise(23));
+        say_int(raise(SIGWINCH));
+        say_str("alive");
+        """, raw"""
+        0
+        0
+        0
+        0
+        alive
+        """, header)
+
+private raised_default(sig: string) -> Status
+    val ran = c_run(f"say_str(\"before\"); raise($sig); say_str(\"after\");", header)
+    assert_eq(ran.text, "before\n")
+    ran.status
+
+@test("with SIG_DFL, raise ends the program with _Exit(128 + sig) for any other signal, before the next statement")
+raise_default_exits()
+    assert(raised_default("SIGTERM") == Status.Exited(143))
+    assert(raised_default("SIGINT") == Status.Exited(130))
+    assert(raised_default("SIGUSR1") == Status.Exited(138))
+    assert(raised_default("64") == Status.Exited(192))
+    assert(raised_default("SIGSEGV") == Status.Exited(139))
+
+@test("with SIG_DFL, raise(SIGABRT) calls abort, which ends the program by that signal")
+raise_default_aborts()
+    val ran = c_run("say_str(\"before\"); raise(SIGABRT); say_str(\"after\");", header)
+    assert_eq(ran.text, "before\n")
+    assert(ran.status == Status.Signalled(6))
+
+@test("a signal set back to SIG_DFL ends the program again, and one set to SIG_IGN does not")
+raise_after_reset()
+    val ran = c_run("signal(SIGTERM, SIG_IGN); say_int(raise(SIGTERM)); signal(SIGTERM, SIG_DFL); raise(SIGTERM); say_str(\"after\");", header)
+    assert_eq(ran.text, "0\n")
+    assert(ran.status == Status.Exited(143))

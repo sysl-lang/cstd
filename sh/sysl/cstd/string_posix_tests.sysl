@@ -397,11 +397,33 @@ strsignal_texts()
         Terminated
         Unknown signal
         Child exited
-        Unknown signal
+        Continued
         Unknown signal
         Unknown signal
         Segmentation fault
         Child exited
+        """, "#include <signal.h>")
+
+@test("strsignal names the job-control signals and SIGWINCH")
+strsignal_job_control()
+    c_case(raw"""
+        say_str(strsignal(SIGCONT));
+        say_str(strsignal(SIGSTOP));
+        say_str(strsignal(SIGTSTP));
+        say_str(strsignal(SIGTTIN));
+        say_str(strsignal(SIGTTOU));
+        say_str(strsignal(SIGWINCH));
+        say_str(strsignal(16));
+        say_str(strsignal(23));
+        """, raw"""
+        Continued
+        Stopped (signal)
+        Stopped
+        Stopped (tty input)
+        Stopped (tty output)
+        Window changed
+        Unknown signal
+        Unknown signal
         """, "#include <signal.h>")
 
 @test("strcoll and strcoll_l order by unsigned byte, as the C locale collates, and keep errno")

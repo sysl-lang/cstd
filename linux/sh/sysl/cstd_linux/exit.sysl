@@ -1,10 +1,10 @@
 module sh.sysl.cstd_linux
 
 // How a process ends: `exit` runs what `atexit` registered, last first, and then ends every thread
-// with `exit_group`; `_exit` and `_Exit` skip the handlers; `abort` sends the process SIGABRT. The
+// with `exit_group`; `quick_exit` runs what `at_quick_exit` registered, and only that; `_exit` and `_Exit` skip the handlers; `abort` sends the process SIGABRT. The
 // handler table is the portable half's (`sh/sysl/cstd/exit.sysl`).
 
-import sh.sysl.cstd.{atexit_register, run_atexit_handlers}
+import sh.sysl.cstd.{at_quick_exit_register, atexit_register, run_atexit_handlers, run_quick_exit_handlers}
 
 @export("atexit")
 atexit(f: *extern() -> unit) -> i32 = atexit_register(f)
@@ -12,6 +12,14 @@ atexit(f: *extern() -> unit) -> i32 = atexit_register(f)
 @export("exit")
 exit(status: i32) -> never
     run_atexit_handlers()
+    _exit(status)
+
+@export("at_quick_exit")
+at_quick_exit(f: *extern() -> unit) -> i32 = at_quick_exit_register(f)
+
+@export("quick_exit")
+quick_exit(status: i32) -> never
+    run_quick_exit_handlers()
     _exit(status)
 
 @export("_exit")

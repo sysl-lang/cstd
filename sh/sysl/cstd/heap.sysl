@@ -185,6 +185,27 @@ struct Heap
         val joined = size + size_of_block(after)
         if joined >= need then 0 else need - joined
 
+    // Turns the block `alloc` answered for `n + align + MIN_BLOCK` bytes into one whose payload starts
+    // on an `align` boundary and holds `n` bytes, and answers that payload. `align` is a power of two
+    // above `HEAP_ALIGN`. The bytes before the aligned block become a free block of their own, and
+    // the bytes after it go back as `resize` does, so `release` of the answer frees exactly the
+    // block it heads.
+    align_block(*self, p: *u8, n: usize, align: usize) -> *u8
+        val b = usize(p) - HEAP_ALIGN
+        var q = round_up(usize(p), align)
+        if q == usize(p)
+            self.resize(p, n)
+            return p
+        if q - usize(p) < MIN_BLOCK then q += align
+        val whole = size_of_block(b)
+        val front = q - HEAP_ALIGN - b
+        mark(q - HEAP_ALIGN, whole - front, true)
+        mark(b, front, true)
+        self.release(p)
+        val aligned: *u8 = ptr_cast(q)
+        self.resize(aligned, n)
+        aligned
+
     // Takes the free block `b` off the list.
     private unlist(*self, b: usize)
         if self.free == b

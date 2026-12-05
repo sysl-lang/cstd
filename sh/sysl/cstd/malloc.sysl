@@ -4,10 +4,10 @@ module sh.sysl.cstd
 // moves the break when the heap needs more memory. One heap per program and no lock around it — two
 // threads allocating at once would corrupt it.
 //
-// On a bare-metal target the four are weak defaults over `board_heap`. With cstd's own `sbrk`, which
+// On a bare-metal target the five are weak defaults over `board_heap`. With cstd's own `sbrk`, which
 // answers ENOSYS, every allocation fails with ENOMEM; a board that defines `sbrk` over its heap region
 // has a working allocator with nothing else to write, and a board with an allocator of its own
-// replaces all four. The Linux half exports the same four strongly over its own `BreakHeap`, with the
+// replaces all five. The Linux half exports the same five strongly over its own `BreakHeap`, with the
 // kernel's `brk` behind its `sbrk`.
 
 #if freestanding
@@ -61,6 +61,21 @@ impl BreakHeap
         if p != null then memset(p, 0, n)
         p
 
+    // A payload of `n` bytes on an `align` boundary, `align` a power of two: null with EINVAL where
+    // it is not one, and with ENOMEM where the request cannot be met. An alignment `malloc` already
+    // keeps is `malloc`.
+    aligned_alloc(*self, align: usize, n: usize) -> *u8
+        if align == 0 || (align & (align - 1)) != 0
+            errno = EINVAL
+            return null
+        if align <= HEAP_ALIGN then return self.malloc(n)
+        if n > usize::Max - align - 4 * HEAP_ALIGN
+            errno = ENOMEM
+            return null
+        val p = self.malloc(n + align + 2 * HEAP_ALIGN)
+        if p == null then return null
+        self.heap.align_block(p, n, align)
+
     // In place when the block can be cut or can take its free neighbour, or is the last before the
     // break and the break can move; otherwise a new block, the bytes copied, the old one freed.
     realloc(*self, p: *u8, n: usize) -> *u8
@@ -85,6 +100,9 @@ board_free(p: *u8) = board_heap.free(p)
 
 @export("calloc", weak)
 board_calloc(count: usize, size: usize) -> *u8 = board_heap.calloc(count, size)
+
+@export("aligned_alloc", weak)
+board_aligned_alloc(align: usize, n: usize) -> *u8 = board_heap.aligned_alloc(align, n)
 
 @export("realloc", weak)
 board_realloc(p: *u8, n: usize) -> *u8 = board_heap.realloc(p, n)

@@ -426,3 +426,185 @@ board_clock()
     qemu_run("tests/qemu/archive", "clock", "clock: ok\n", "thumbv7em-freestanding",
              ["--target=thumbv7em-none-eabihf", "-mcpu=cortex-m4", "-mfpu=fpv4-sp-d16", "-mfloat-abi=hard"],
              "start_thumb.s", "thumb.ld", "qemu-system-arm", ["-M", "mps2-an386"])
+
+// `asctime`, `asctime_r`, `ctime` and `ctime_r`: C99's fixed form, `%.3s %.3s%3d %.2d:%.2d:%.2d %d\n`.
+private val asctimes: string = shows + raw"""
+    #include <limits.h>
+
+    /* The text, between bars so the newline and any spaces show, or null and errno. */
+    static void said(const char *s) {
+        if (!s) { out("null errno=%d\n", errno); return; }
+        out("|");
+        for (; *s; s++) out(*s == '\n' ? "\\n" : "%c", *s);
+        out("|\n");
+    }
+    """
+
+@test("asctime gives C99's own example, the epoch, and a leap day, 26 bytes each with the newline and the NUL")
+asctime_examples()
+    c_case(raw"""
+        long t = 116989432;
+        struct tm tm;
+        gmtime_r(&t, &tm);
+        said(asctime(&tm));
+        say_uint(strlen(asctime(&tm)));
+        t = 0;
+        gmtime_r(&t, &tm);
+        said(asctime(&tm));
+        t = 1709647629;
+        gmtime_r(&t, &tm);
+        said(asctime(&tm));
+        t = 1709164800;
+        gmtime_r(&t, &tm);
+        said(asctime(&tm));
+        t = 253402300799;
+        gmtime_r(&t, &tm);
+        said(asctime(&tm));
+        say_uint(strlen(asctime(&tm)));
+        """, raw"""
+        |Sun Sep 16 01:03:52 1973\n|
+        25
+        |Thu Jan  1 00:00:00 1970\n|
+        |Tue Mar  5 14:07:09 2024\n|
+        |Thu Feb 29 00:00:00 2024\n|
+        |Fri Dec 31 23:59:59 9999\n|
+        25
+        """, asctimes)
+
+@test("asctime pads the day to width 3 with spaces, the clock fields to 2 with zeros, and writes the year with no padding")
+asctime_widths()
+    c_case(raw"""
+        struct tm tm = fields(1, 1, 5, 7, 8, 9);
+        tm.tm_wday = 1;
+        said(asctime(&tm));
+        tm = fields(2024, 12, 31, 23, 59, 59);
+        tm.tm_wday = 2;
+        said(asctime(&tm));
+        tm = fields(999, 6, 10, 0, 0, 0);
+        tm.tm_wday = 6;
+        said(asctime(&tm));
+        tm = fields(-5, 6, 10, 0, 0, 0);
+        tm.tm_wday = 6;
+        said(asctime(&tm));
+        """, raw"""
+        |Mon Jan  5 07:08:09 1\n|
+        |Tue Dec 31 23:59:59 2024\n|
+        |Sat Jun 10 00:00:00 999\n|
+        |Sat Jun 10 00:00:00 -5\n|
+        """, asctimes)
+
+@test("asctime reads the fields as they are: a weekday or month out of range is ???, and a result past 26 bytes is null with EOVERFLOW")
+asctime_out_of_range()
+    c_case(raw"""
+        struct tm tm = fields(2024, 3, 5, 14, 7, 9);
+        tm.tm_wday = 7;
+        said(asctime(&tm));
+        tm.tm_wday = -1;
+        said(asctime(&tm));
+        tm.tm_wday = 2, tm.tm_mon = 12;
+        said(asctime(&tm));
+        tm.tm_mon = -1;
+        said(asctime(&tm));
+        tm.tm_mon = 2;
+        said(asctime(&tm));
+        tm = fields(10000, 1, 1, 0, 0, 0);
+        tm.tm_wday = 6;
+        errno = 0;
+        said(asctime(&tm));
+        tm = fields(9999, 1, 1, 0, 0, 0);
+        tm.tm_wday = 5;
+        errno = 0;
+        said(asctime(&tm));
+        tm.tm_hour = 100;
+        errno = 0;
+        said(asctime(&tm));
+        tm.tm_hour = 0, tm.tm_mday = 1000;
+        errno = 0;
+        said(asctime(&tm));
+        """, raw"""
+        |??? Mar  5 14:07:09 2024\n|
+        |??? Mar  5 14:07:09 2024\n|
+        |Tue ???  5 14:07:09 2024\n|
+        |Tue ???  5 14:07:09 2024\n|
+        |Tue Mar  5 14:07:09 2024\n|
+        null errno=75
+        |Fri Jan  1 00:00:00 9999\n|
+        null errno=75
+        null errno=75
+        """, asctimes)
+
+@test("asctime_r writes into the caller's buffer and no further, and answers the buffer; asctime shares one static buffer")
+asctime_r_buffer()
+    c_case(raw"""
+        long t = 116989432;
+        struct tm tm;
+        gmtime_r(&t, &tm);
+        char b[30];
+        memset(b, '#', sizeof b);
+        say_int(asctime_r(&tm, b + 2) == b + 2);
+        say_bytes(b, sizeof b);
+        char *a = asctime(&tm);
+        t = 0;
+        gmtime_r(&t, &tm);
+        char *c = asctime(&tm);
+        say_ptr_eq(a, c);
+        said(a);
+        memset(b, '#', sizeof b);
+        tm = fields(10000, 1, 1, 0, 0, 0);
+        errno = 0;
+        say_int(asctime_r(&tm, b + 2) == NULL);
+        say_int(errno);
+        say_int(b[0] == '#' && b[1] == '#' && b[28] == '#' && b[29] == '#');
+        """, raw"""
+        1
+        ##Sun Sep 16 01:03:52 1973[0a][00]##
+        1
+        |Thu Jan  1 00:00:00 1970\n|
+        1
+        75
+        1
+        """, asctimes)
+
+@test("ctime is asctime of localtime, which is UTC: the epoch, one second before it, and a time gmtime cannot hold")
+ctime_cases()
+    c_case(raw"""
+        long t = 0;
+        said(ctime(&t));
+        t = -1;
+        said(ctime(&t));
+        t = 116989432;
+        said(ctime(&t));
+        t = 1709647629;
+        said(ctime(&t));
+        t = LONG_MAX;
+        errno = 0;
+        said(ctime(&t));
+        t = 0;
+        say_ptr_eq(ctime(&t), asctime(gmtime(&t)));
+        """, raw"""
+        |Thu Jan  1 00:00:00 1970\n|
+        |Wed Dec 31 23:59:59 1969\n|
+        |Sun Sep 16 01:03:52 1973\n|
+        |Tue Mar  5 14:07:09 2024\n|
+        null errno=75
+        1
+        """, asctimes)
+
+@test("ctime_r writes into the caller's buffer, and answers null with EOVERFLOW for a time gmtime cannot hold")
+ctime_r_buffer()
+    c_case(raw"""
+        char b[30];
+        memset(b, '#', sizeof b);
+        long t = 1709647629;
+        say_int(ctime_r(&t, b + 2) == b + 2);
+        say_bytes(b, sizeof b);
+        t = LONG_MAX;
+        errno = 0;
+        say_int(ctime_r(&t, b + 2) == NULL);
+        say_int(errno);
+        """, raw"""
+        1
+        ##Tue Mar  5 14:07:09 2024[0a][00]##
+        1
+        75
+        """, asctimes)

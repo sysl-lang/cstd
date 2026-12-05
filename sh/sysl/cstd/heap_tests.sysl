@@ -173,3 +173,65 @@ heap_survives_churn()
         if ptrs[i] != null && i % 2 == 1 then h.release(ptrs[i])
     assert_eq(h.free_blocks(), 1)
     assert_eq(h.free_bytes(), h.top - h.start)
+
+// `BreakHeap.aligned_alloc`'s steps over the arena: a request grown to hold the alignment's slack,
+// then `align_block` cutting the aligned block out of it.
+private take_aligned(h: *Heap, a: *Arena, align: usize, n: usize) -> *u8
+    val p = take(h, a, n + align + 32)
+    if p == null then return null
+    h.align_block(p, n, align)
+
+// One request for `n` bytes on an `align` boundary, behind `pad` 16-byte steps of spacer so that the
+// request's start passes through each offset a block can have, the ones just short of the boundary
+// included; the blocks either side keep their bytes, and freeing everything leaves one free block.
+private check_aligned(align: usize, n: usize, pad: usize)
+    var a = arena()
+    open(&a)
+    var h = Heap(0, 0, 0)
+    val spacer = take(&h, &a, pad * 16)
+    val before = take(&h, &a, 40)
+    fill(before, 40, 9)
+    val p = take_aligned(&h, &a, align, n)
+    assert(p != null)
+    assert_eq(usize(p) % align, 0)
+    assert(h.usable(p) >= n)
+    fill(p, n, 5)
+    val after = take(&h, &a, 40)
+    fill(after, 40, 11)
+    assert(holds(before, 40, 9))
+    assert(holds(p, n, 5))
+    assert(holds(after, 40, 11))
+    h.release(p)
+    assert(holds(before, 40, 9))
+    assert(holds(after, 40, 11))
+    h.release(before)
+    h.release(after)
+    h.release(spacer)
+    assert_eq(h.free_blocks(), 1)
+
+@test("align_block answers a payload on every power-of-two boundary that holds the bytes, and freeing it frees only its block")
+heap_aligned_blocks()
+    for align in [usize(32), 64, 128, 256, 512, 1024, 4096]
+        for n in [usize(0), 1, 100, 1000]
+            for pad in 0..<8 do check_aligned(align, n, usize(pad))
+
+@test("align_block leaves the slack before and after the aligned block allocatable, with no growth")
+heap_aligned_returns_slack()
+    var a = arena()
+    open(&a)
+    var h = Heap(0, 0, 0)
+    val guard = take(&h, &a, 16)
+    val p = take_aligned(&h, &a, 256, 64)
+    assert_eq(usize(p) % 256, 0)
+    val tail_guard = take(&h, &a, 16)
+    val used = h.top - h.start
+    val grows = a.grows
+    val x = take(&h, &a, 100)
+    assert(x != null)
+    assert_eq(a.grows, grows)
+    assert_eq(h.top - h.start, used)
+    h.release(x)
+    h.release(p)
+    h.release(guard)
+    h.release(tail_guard)
+    assert_eq(h.free_blocks(), 1)

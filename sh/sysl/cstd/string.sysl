@@ -235,6 +235,36 @@ private message(code: i32) -> Option[*nonnull u8] = code match
     EOPNOTSUPP -> Some(c"Operation not supported")
     EAFNOSUPPORT -> Some(c"Address family not supported by protocol")
     ETIMEDOUT -> Some(c"Connection timed out")
+    EIDRM -> Some(c"Identifier removed")
+    ENOMSG -> Some(c"No message of desired type")
+    ENOLINK -> Some(c"Link has been severed")
+    EPROTO -> Some(c"Protocol error")
+    EMULTIHOP -> Some(c"Multihop attempted")
+    EBADMSG -> Some(c"Bad message")
+    EMSGSIZE -> Some(c"Message too long")
+    EPROTOTYPE -> Some(c"Protocol wrong type for socket")
+    ENOPROTOOPT -> Some(c"Protocol not available")
+    EPROTONOSUPPORT -> Some(c"Protocol not supported")
+    ESOCKTNOSUPPORT -> Some(c"Socket type not supported")
+    EADDRINUSE -> Some(c"Address already in use")
+    EADDRNOTAVAIL -> Some(c"Cannot assign requested address")
+    ENETDOWN -> Some(c"Network is down")
+    ENETUNREACH -> Some(c"Network is unreachable")
+    ENETRESET -> Some(c"Network dropped connection on reset")
+    ECONNABORTED -> Some(c"Software caused connection abort")
+    ECONNRESET -> Some(c"Connection reset by peer")
+    ENOBUFS -> Some(c"No buffer space available")
+    EISCONN -> Some(c"Transport endpoint is already connected")
+    ENOTCONN -> Some(c"Transport endpoint is not connected")
+    ECONNREFUSED -> Some(c"Connection refused")
+    EHOSTUNREACH -> Some(c"No route to host")
+    EALREADY -> Some(c"Operation already in progress")
+    EINPROGRESS -> Some(c"Operation now in progress")
+    ESTALE -> Some(c"Stale file handle")
+    EDQUOT -> Some(c"Disk quota exceeded")
+    ECANCELED -> Some(c"Operation canceled")
+    EOWNERDEAD -> Some(c"Owner died")
+    ENOTRECOVERABLE -> Some(c"State not recoverable")
     _ -> None
 
 // The reentrant `strerror`: the same message, copied into the caller's buffer. A message that does
@@ -272,6 +302,12 @@ strsignal(sig: i32) -> *u8 = sig match
     14 -> c"Alarm clock"
     15 -> c"Terminated"
     17 -> c"Child exited"
+    18 -> c"Continued"
+    19 -> c"Stopped (signal)"
+    20 -> c"Stopped"
+    21 -> c"Stopped (tty input)"
+    22 -> c"Stopped (tty output)"
+    28 -> c"Window changed"
     _ -> c"Unknown signal"
 
 // `strcpy` that answers the address of the terminator it wrote, so a chain of copies never has to

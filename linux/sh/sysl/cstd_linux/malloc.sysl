@@ -48,5 +48,8 @@ free(p: *u8) = heap.free(p)
 @export("calloc")
 calloc(count: usize, size: usize) -> *u8 = heap.calloc(count, size)
 
+@export("aligned_alloc")
+aligned_alloc(align: usize, n: usize) -> *u8 = heap.aligned_alloc(align, n)
+
 @export("realloc")
 realloc(p: *u8, n: usize) -> *u8 = heap.realloc(p, n)

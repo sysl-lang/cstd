@@ -125,6 +125,12 @@ linux_underscore_exits()
 linux_atexit_table()
     linux_run(linux_program("exit"), ["table"], "table: ok\nhandlers run before this one: 31\n[status 0]\n")
 
+@test("on Linux quick_exit runs only the at_quick_exit handlers, last first, ends with the status, and the table takes 32")
+linux_quick_exit()
+    val program = linux_program("exit")
+    linux_run(program, ["quick"], "quick: ok\nquick second\nquick first\n[status 7]\n")
+    linux_run(program, ["quick-table"], "quick-table: ok\nhandlers run before this one: 31\n[status 0]\n")
+
 @test("on Linux abort ends the process by SIGABRT with no handler run, even with SIGABRT blocked or ignored")
 linux_abort()
     val program = linux_program("exit")
