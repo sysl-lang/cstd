@@ -1,6 +1,7 @@
 module sh.sysl.cstd
 
 import sysl.c.{va_arg, va_end, va_start}
+import sysl.raw.ptr_cast
 
 // The printf family of `<stdio.h>`: `snprintf`, `sprintf` and their `v`
 // twins format into memory; `dprintf`, `printf` and theirs format onto a file descriptor through
@@ -12,7 +13,16 @@ import sysl.c.{va_arg, va_end, va_start}
 // want of memory and the family works where there is no heap.
 //
 // The conversions are C99's `%d %i %u %o %x %X %c %s %p %n %%`, with the flags `- + space # 0`, a
-// width and a precision each written as a number or as `*`, and the lengths `hh h l ll j z t`.
+// width and a precision each written as a number or as `*`, and the lengths `hh h l ll j z t` and
+// `L`, which goes with the float conversions where `long double` is a `double`.
+//
+// POSIX's numbered conversions are taken: `%2$d`, and `*3$` for a width or precision. The first
+// conversion that reads an argument decides whether the format is numbered. A numbered format is
+// walked once to learn what kind of argument each position is, the arguments are read once into a
+// table, and the conversions then take theirs from it in any order. Where the format mixes the two
+// forms, leaves a position below its highest unread, reads one position as two kinds or names more
+// than `ARGMAX`, the call is -1 with `EINVAL`.
+//
 // Where C leaves a choice open, musl's answer is taken, since keel ports programs written against
 // musl:
 //
@@ -128,6 +138,7 @@ private[cstd] enum Length
     Max       // j
     Size      // z
     Diff      // t
+    LongDouble // L, taken only where `long double` is a `double`
 
 // One conversion specification, read.
 private[cstd] struct Spec
@@ -141,35 +152,147 @@ private[cstd] struct Spec
     precision: usize
     length: Length
     conv: u8
+    // The argument the conversion reads as `n$` wrote it, 0 where it did not.
+    pos: usize
+    // A width or precision written `*` reads an argument, `*m$` the numbered one.
+    wstar: bool
+    wpos: usize
+    pstar: bool
+    ppos: usize
+
+// The kind of machine argument a conversion reads, which is all numbered conversions need to know
+// of it: two uses of one argument must agree on the kind.
+private[cstd] enum Class
+    Unused
+    Int       // int, and what promotes to it; `%c` and `%lc`
+    Long      // l
+    Wide      // ll and j
+    Size      // z
+    Diff      // t
+    Ptr       // `%s`, `%ls`, `%p`, `%n`
+    Real      // `%f` and its kin, `%Lf` where `long double` is a `double`
+
+// A kind as a nonzero number, for the table that records which kind each position reads.
+private code(class: Class) -> u8 = class match
+    Unused -> 0
+    Int -> 1
+    Long -> 2
+    Wide -> 3
+    Size -> 4
+    Diff -> 5
+    Ptr -> 6
+    Real -> 7
+
+private decode(c: u8) -> Class = c match
+    1 -> Int
+    2 -> Long
+    3 -> Wide
+    4 -> Size
+    5 -> Diff
+    6 -> Ptr
+    7 -> Real
+    _ -> Unused
+
+// The next argument of kind `class`, as its bits: a signed one sign-extended, a float as its IEEE
+// bits.
+private fetch(ap: *va_list, class: Class) -> u64 = class match
+    Unused -> 0
+    Int -> u64(va_arg[u32](*ap))
+    Long -> u64.wrap(va_arg[Long](*ap))
+    Wide -> u64.wrap(va_arg[i64](*ap))
+    Size -> u64(va_arg[usize](*ap))
+    Diff -> u64.wrap(va_arg[isize](*ap))
+    Ptr ->
+        val p: *u8 = va_arg(*ap)
+        u64(usize(p))
+    Real -> va_arg[real](*ap).bits()
+
+// The most arguments a numbered format may name: POSIX asks for nine, this takes 32.
+private const ARGMAX: usize = 32
+
+// Where a conversion's arguments come from. In a format without `n$` each is the next one in the
+// call's `va_list`. In a numbered format the first conversion decides it, and every argument is
+// read once, up front, into `slots` by the kind the format's conversions give it; a conversion then
+// reads its slot, in any order and as often as it likes.
+private[cstd] struct Args
+    decided: bool
+    numbered: bool
+    // `code` of each position's kind, 0 where nothing has read it.
+    classes: [ARGMAX]u8
+    slots: [ARGMAX]u64
+
+    // The argument for position `pos` (0 where the format has none), as `class` bits.
+    take(*self, ap: *va_list, pos: usize, class: Class) -> u64 = if self.numbered then self.slots[pos - 1] else fetch(ap, class)
+
+    // Called before the first argument of a conversion is read: the first one fixes whether the
+    // format is numbered, and a later one that disagrees fails the call. A numbered format is read
+    // whole here, so every conversion's argument is known before the first is used.
+    begin(*self, ap: *va_list, fmt: *u8, sp: Spec) -> bool
+        val numbered = sp.pos != 0 || sp.wpos != 0 || sp.ppos != 0
+        if self.decided then return numbered == self.numbered
+        self.decided = true
+        self.numbered = numbered
+        !numbered || self.collect(ap, fmt)
+
+    // Walks the whole format, giving each position the kind its conversions read, and reads the
+    // arguments. Refused: a conversion without a position among numbered ones, a position past
+    // `ARGMAX`, a position read as two kinds, and a position below the highest one that nothing reads
+    // (its kind, and so its width, is unknown).
+    collect(*self, ap: *va_list, fmt: *u8) -> bool
+        var top: usize = 0
+        var i: usize = 0
+        loop
+            if fmt[i] == 0 then break
+            if fmt[i] != '%'
+                i += 1
+                continue
+            val (sp, used) = read_spec(&fmt[i + 1])
+            if sp.conv == 0 then break
+            val kinds: [3](usize, Class, bool) = [
+                (sp.pos, class_of(sp), known(sp)), (sp.wpos, Int, sp.wstar), (sp.ppos, Int, sp.pstar)]
+            for (pos, class, present) in kinds
+                if !present then continue
+                if pos == 0 || pos > ARGMAX then return false
+                val c = code(class)
+                if self.classes[pos - 1] != 0 && self.classes[pos - 1] != c then return false
+                self.classes[pos - 1] = c
+                top = top.max(pos)
+            i += 1 + used
+        for k in 0..<top
+            if self.classes[k] == 0 then return false
+            self.slots[k] = fetch(ap, decode(self.classes[k]))
+        true
+    end collect
+end Args
 
 // A signed argument at the width the length names, narrowed as C converts it.
-private signed_arg(ap: *va_list, length: Length) -> i64 = length match
-    Lng -> va_arg[Long](*ap)
-    LngLng -> va_arg[LongLong](*ap)
-    Max -> va_arg[i64](*ap)
-    Size | Diff -> va_arg[isize](*ap)
-    Char -> i8.wrap(va_arg[i32](*ap))
-    Short -> i16.wrap(va_arg[i32](*ap))
-    Plain -> va_arg[i32](*ap)
+private signed_arg(bits: u64, length: Length) -> i64 = length match
+    Lng -> i64(Long.wrap(bits))
+    LngLng | Max -> i64.wrap(bits)
+    Size | Diff -> i64(isize.wrap(bits))
+    Char -> i8.wrap(bits)
+    Short -> i16.wrap(bits)
+    Plain | LongDouble -> i32.wrap(bits)
 
-private unsigned_arg(ap: *va_list, length: Length) -> u64 = length match
-    Lng -> va_arg[ULong](*ap)
-    LngLng -> va_arg[ULongLong](*ap)
-    Max -> va_arg[u64](*ap)
-    Size -> va_arg[usize](*ap)
-    Diff -> u64.wrap(va_arg[isize](*ap))
-    Char -> u8.wrap(va_arg[u32](*ap))
-    Short -> u16.wrap(va_arg[u32](*ap))
-    Plain -> va_arg[u32](*ap)
+private unsigned_arg(bits: u64, length: Length) -> u64 = length match
+    Lng -> u64(ULong.wrap(bits))
+    LngLng | Max | Diff -> bits
+    Size -> u64(usize.wrap(bits))
+    Char -> u8.wrap(bits)
+    Short -> u16.wrap(bits)
+    Plain | LongDouble -> u32.wrap(bits)
 
-// `%n`: the count so far, stored at the width the length names.
-private store_count(ap: *va_list, length: Length, count: usize) = length match
-    Char -> *va_arg[*i8](*ap) = i8.wrap(count)
-    Short -> *va_arg[*i16](*ap) = i16.wrap(count)
-    Lng -> *va_arg[*Long](*ap) = Long(count)
-    LngLng | Max -> *va_arg[*i64](*ap) = i64(count)
-    Size | Diff -> *va_arg[*isize](*ap) = isize(count)
-    Plain -> *va_arg[*i32](*ap) = i32(count)
+// The pointer an argument's bits hold.
+private as_ptr[T](bits: u64) -> *T = ptr_cast(usize.wrap(bits))
+
+// `%n`: the count so far, stored at the width the length names, through the pointer in `bits`.
+private store_count(bits: u64, length: Length, count: usize) = length match
+    Char -> *as_ptr[i8](bits) = i8.wrap(count)
+    Short -> *as_ptr[i16](bits) = i16.wrap(count)
+    Lng -> *as_ptr[Long](bits) = Long(count)
+    LngLng | Max -> *as_ptr[i64](bits) = i64(count)
+    Size | Diff -> *as_ptr[isize](bits) = isize(count)
+    Plain | LongDouble -> *as_ptr[i32](bits) = i32(count)
 
 // An integer conversion: the sign or `0x`, the zeros the precision or the `0` flag asks for, then
 // the digits. A precision of 0 over the value 0 is no digits at all.
@@ -272,6 +395,20 @@ private read_number(fmt: *u8) -> (usize, usize)
         i += 1
     (value, i)
 
+// A `m$` at the start of `fmt` with `m` above 0: the position, and how many bytes it took (0 and 0
+// where there is none). `0$` is not a position.
+private read_position(fmt: *u8) -> (usize, usize)
+    val (m, took) = read_number(fmt)
+    if took > 0 && m > 0 && fmt[took] == '$' then (m, took + 1) else (0, 0)
+
+// Whether `long double` is a `double` on this target, which is where `L` is taken. Where it is
+// binary128 no conversion reads one, and `L` is a conversion that is not defined.
+#if (aarch64 && macos) || thumb
+private const LONG_DOUBLE_IS_DOUBLE: bool = true
+#else
+private const LONG_DOUBLE_IS_DOUBLE: bool = false
+#endif
+
 // The length modifier at the start of `fmt`, and how many bytes it took.
 private read_length(fmt: *u8) -> (Length, usize) = fmt[0] match
     'h' -> if fmt[1] == 'h' then (Char, 2) else (Short, 1)
@@ -279,13 +416,17 @@ private read_length(fmt: *u8) -> (Length, usize) = fmt[0] match
     'j' -> (Max, 1)
     'z' -> (Size, 1)
     't' -> (Diff, 1)
+    'L' -> if LONG_DOUBLE_IS_DOUBLE then (LongDouble, 1) else (Plain, 0)
     _ -> (Plain, 0)
 
-// Reads one specification starting just past its `%`, consuming the `*` arguments it names, and
-// answers it with how many bytes of the format it took.
-private read_spec(fmt: *u8, ap: *va_list) -> (Spec, usize)
-    var sp = Spec(false, false, false, false, false, 0, false, 0, Plain, 0)
+// Reads one specification starting just past its `%`, without reading any argument, and answers it
+// with how many bytes of the format it took.
+private[cstd] read_spec(fmt: *u8) -> (Spec, usize)
+    var sp = Spec(false, false, false, false, false, 0, false, 0, Plain, 0, 0, false, 0, false, 0)
     var i: usize = 0
+    val (pos, pos_took) = read_position(fmt)
+    sp.pos = pos
+    i += pos_took
     loop
         fmt[i] match
             '-' -> sp.minus = true
@@ -297,12 +438,11 @@ private read_spec(fmt: *u8, ap: *va_list) -> (Spec, usize)
         i += 1
 
     if fmt[i] == '*'
-        // A width given as `*` is the next `int` argument, and a negative one is the `-` flag and
-        // the width it negates.
-        val w = i64(va_arg[i32](*ap))
-        if w < 0 then sp.minus = true
-        sp.width = usize(w.abs())
+        sp.wstar = true
         i += 1
+        val (wpos, took) = read_position(&fmt[i])
+        sp.wpos = wpos
+        i += took
     else
         val (width, took) = read_number(&fmt[i])
         sp.width = width
@@ -311,11 +451,11 @@ private read_spec(fmt: *u8, ap: *va_list) -> (Spec, usize)
     if fmt[i] == '.'
         i += 1
         if fmt[i] == '*'
-            // A negative precision is taken as if none had been written.
-            val p = va_arg[i32](*ap)
-            sp.has_precision = p >= 0
-            if p >= 0 then sp.precision = usize(p)
+            sp.pstar = true
             i += 1
+            val (ppos, took) = read_position(&fmt[i])
+            sp.ppos = ppos
+            i += took
         else
             val (precision, took) = read_number(&fmt[i])
             sp.has_precision = true
@@ -330,8 +470,30 @@ private read_spec(fmt: *u8, ap: *va_list) -> (Spec, usize)
     (sp, i + 1)
 end read_spec
 
-// The one formatter every entry point shares.
+// Whether `sp` is a conversion this family defines. `L` goes with the float conversions only.
+private[cstd] known(sp: Spec) -> bool = sp.conv match
+    'd' | 'i' | 'u' | 'o' | 'x' | 'X' | 'c' | 's' | 'p' | 'n' -> sp.length != LongDouble
+    'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'a' | 'A' -> true
+    _ -> false
+
+// The kind of argument the conversion `sp` reads.
+private[cstd] class_of(sp: Spec) -> Class = sp.conv match
+    'd' | 'i' | 'u' | 'o' | 'x' | 'X' -> sp.length match
+        Lng -> Long
+        LngLng | Max -> Wide
+        Size -> Size
+        Diff -> Diff
+        _ -> Int
+    'c' -> Int
+    's' | 'p' | 'n' -> Ptr
+    _ -> Real
+
+// The one formatter every entry point shares. A format that is not consistent about numbered
+// arguments (some conversions with `n$` and some without, a position nothing reads, one read as two
+// kinds, one past `ARGMAX`) fails the call with `EINVAL`, after the literal text before its first
+// conversion.
 private format(s: *Sink, fmt: *u8, ap: *va_list)
+    var args: Args
     var i: usize = 0
     loop
         val b = fmt[i]
@@ -340,32 +502,48 @@ private format(s: *Sink, fmt: *u8, ap: *va_list)
             s.put(b)
             i += 1
             continue
-        val (sp, used) = read_spec(&fmt[i + 1], ap)
-        sp.conv match
-            'd' | 'i' ->
-                val v = signed_arg(ap, sp.length)
-                emit_int(s, sp, if v < 0 then 0 -% u64.wrap(v) else u64(v), v < 0)
-            'u' | 'o' | 'x' | 'X' -> emit_int(s, sp, unsigned_arg(ap, sp.length), false)
-            'p' ->
-                val p: *u8 = va_arg(*ap)
-                emit_int(s, sp with { conv = 'x', alt = true }, usize(p), false)
-            'c' if sp.length == Lng -> emit_wide_char(s, sp, va_arg[u32](*ap))
-            'c' -> emit_char(s, sp, u8.wrap(va_arg[i32](*ap)))
-            's' if sp.length == Lng ->
-                val text: *u32 = va_arg(*ap)
-                if text == null then emit_text(s, sp, c"(null)") else emit_wide_text(s, sp, text)
-            's' ->
-                val text: *u8 = va_arg(*ap)
-                emit_text(s, sp, if text == null then c"(null)" else text)
-            'n' -> store_count(ap, sp.length, s.total)
-            '%' -> s.put('%')
-            'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'a' | 'A' -> emit_float(s, sp, va_arg[real](*ap))
-            _ ->
-                // Not a conversion C defines: copied out as written. A format ending inside one
-                // stops at its NUL.
-                for k in 0..used
-                    if fmt[i + k] == 0 then return
-                    s.put(fmt[i + k])
+        var (sp, used) = read_spec(&fmt[i + 1])
+        if known(sp) || sp.wstar || sp.pstar
+            if !args.begin(ap, fmt, sp) then return s.refuse(EINVAL)
+            if sp.wstar
+                // A width given as `*` is an `int` argument, and a negative one is the `-` flag and
+                // the width it negates.
+                val w = i64(i32.wrap(args.take(ap, sp.wpos, Int)))
+                if w < 0 then sp.minus = true
+                sp.width = usize(w.abs())
+            if sp.pstar
+                // A negative precision is taken as if none had been written.
+                val p = i32.wrap(args.take(ap, sp.ppos, Int))
+                sp.has_precision = p >= 0
+                if p >= 0 then sp.precision = usize(p)
+        if known(sp)
+            val bits = args.take(ap, sp.pos, class_of(sp))
+            sp.conv match
+                'd' | 'i' ->
+                    val v = signed_arg(bits, sp.length)
+                    emit_int(s, sp, if v < 0 then 0 -% u64.wrap(v) else u64(v), v < 0)
+                'u' | 'o' | 'x' | 'X' -> emit_int(s, sp, unsigned_arg(bits, sp.length), false)
+                'p' -> emit_int(s, sp with { conv = 'x', alt = true }, bits, false)
+                'c' if sp.length == Lng -> emit_wide_char(s, sp, u32.wrap(bits))
+                'c' -> emit_char(s, sp, u8.wrap(bits))
+                's' ->
+                    val text: *u8 = as_ptr(bits)
+                    if text == null
+                        emit_text(s, sp, c"(null)")
+                    elif sp.length == Lng
+                        emit_wide_text(s, sp, as_ptr(bits))
+                    else
+                        emit_text(s, sp, text)
+                'n' -> store_count(bits, sp.length, s.total)
+                _ -> emit_float(s, sp, real.from_bits(bits))
+        elif sp.conv == '%'
+            s.put('%')
+        else
+            // Not a conversion C defines: copied out as written. A format ending inside one stops
+            // at its NUL.
+            for k in 0..used
+                if fmt[i + k] == 0 then return
+                s.put(fmt[i + k])
         i += 1 + used
 end format
 

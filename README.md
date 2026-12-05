@@ -66,8 +66,12 @@ require, exported under its C name with `@export`.
   compile time.
 - The printf family takes C99's `%d %i %u %o %x %X %c %s %p %n %%` and `%f %F %e %E %g %G %a %A`,
   the flags `- + space # 0`, a width and a precision as a number or `*`, and the lengths
-  `hh h l ll j z t`. There is no `long double`, so `L` is not taken and `%Lf` is copied out as
-  written. `%ls` and `%lc` convert wide characters as `wctomb` does, so one past 0x7F fails the
+  `hh h l ll j z t L`. `L` goes with the float conversions only where `long double` is a `double`
+  (arm64 macOS, 32-bit Arm); where it is binary128 `%Lf` is copied out as written and its argument is
+  left unread, and `%Ld` is copied out everywhere. POSIX's numbered conversions are taken: `%2$d`,
+  and `*` as `*3$` for a width or a precision, to 32 arguments. A format uses them throughout or not
+  at all, and every position up to the highest must be read, always as one kind of argument; a format
+  that breaks any of these fails the call with -1 and `EINVAL`. `%ls` and `%lc` convert wide characters as `wctomb` does, so one past 0x7F fails the
   call with `EILSEQ`; a count past `INT_MAX` fails it with `EOVERFLOW`. There is no `FILE`:
   `printf`, `puts` and `putchar` write to descriptor 1 and `dprintf` to the one it is given, all
   through `write`, which the platform supplies; `puts` and `putchar` answer `EOF` when it fails. Output gathers in a 256-byte buffer on the stack and nothing allocates: every function of the family is `@no_alloc`, so none fails for want of memory and all of them work on a board with no heap.
