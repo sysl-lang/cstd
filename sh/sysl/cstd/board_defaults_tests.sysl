@@ -13,7 +13,7 @@ import sysl.text.Search
 
 // Every function the two files default.
 private val board_defaults: []string = ["malloc", "calloc", "realloc", "free", "abort", "exit", "_Exit",
-                                        "_exit", "atexit"]
+                                        "_exit", "atexit", "aligned_alloc", "quick_exit", "at_quick_exit"]
 
 private val m4f_flags: []string = ["--target=thumbv7em-none-eabihf", "-mcpu=cortex-m4", "-mfpu=fpv4-sp-d16",
                                    "-mfloat-abi=hard"]
@@ -72,7 +72,7 @@ board_heap_and_exit()
 
 @test("on QEMU's MPS2 AN386 with no sbrk from the board, malloc, calloc and realloc answer null with ENOMEM, and vsnprintf still prints float conversions")
 board_without_sbrk()
-    m4f_run("tests/board_probe", "nosbrk", "nosbrk: ok\n")
+    m4f_run("tests/board_probe", "nosbrk", "nosbrk: ok\nquick 2\nquick 1\n")
 
 @test("on QEMU's MPS2 AN386 sysl code that allocates links with no malloc, free or abort of the program's own")
 sysl_allocates_on_a_board()

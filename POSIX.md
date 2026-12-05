@@ -138,7 +138,7 @@ Shipped, complete. New in Issue 8, no margin codes. The macros `BYTE_ORDER`, `LI
 
 ## `<errno.h>`
 
-Shipped. The page declares no function. `errno` is POSIX's macro over `__errno_location()`, one per thread where the build has thread-local storage and one object on a board (`errno_tests.sysl`). The numbers are Linux's, since the Linux half's system calls answer them. **Thirty of the page's codes are not defined**: `EADDRINUSE` `EADDRNOTAVAIL` `EALREADY` `EBADMSG` `ECANCELED` `ECONNABORTED` `ECONNREFUSED` `ECONNRESET` `EDQUOT` `EHOSTUNREACH` `EIDRM` `EINPROGRESS` `EISCONN` `EMSGSIZE` `EMULTIHOP` `ENETDOWN` `ENETRESET` `ENETUNREACH` `ENOBUFS` `ENOLINK` `ENOMSG` `ENOPROTOOPT` `ENOTCONN` `ENOTRECOVERABLE` `EOWNERDEAD` `EPROTO` `EPROTONOSUPPORT` `EPROTOTYPE` `ESOCKTNOSUPPORT` `ESTALE`. Each is one `#define` at Linux's value and one line of `strerror`'s table in glibc's words: (a), small. The C-required three, `EDOM`, `EILSEQ` and `ERANGE`, are there.
+Shipped. The page declares no function. `errno` is POSIX's macro over `__errno_location()`, one per thread where the build has thread-local storage and one object on a board (`errno_tests.sysl`). The numbers are Linux's, since the Linux half's system calls answer them. **The thirty codes the page added beyond the base set are now defined** (`errno.sysl`, `errno.h`, `strerror`, `errno_tests.sysl`): `EADDRINUSE` `EADDRNOTAVAIL` `EALREADY` `EBADMSG` `ECANCELED` `ECONNABORTED` `ECONNREFUSED` `ECONNRESET` `EDQUOT` `EHOSTUNREACH` `EIDRM` `EINPROGRESS` `EISCONN` `EMSGSIZE` `EMULTIHOP` `ENETDOWN` `ENETRESET` `ENETUNREACH` `ENOBUFS` `ENOLINK` `ENOMSG` `ENOPROTOOPT` `ENOTCONN` `ENOTRECOVERABLE` `EOWNERDEAD` `EPROTO` `EPROTONOSUPPORT` `EPROTOTYPE` `ESOCKTNOSUPPORT` `ESTALE`. Each is one `#define` at Linux's value and one line of `strerror`'s table in glibc's words: (a), small. The C-required three, `EDOM`, `EILSEQ` and `ERANGE`, are there.
 
 ## `<fcntl.h>`
 
@@ -393,14 +393,15 @@ Shipped, complete. Written for aarch64, thumb (saving s16 to s31 where the targe
 
 ## `<signal.h>`
 
-Shipped, partly. Present: `kill` (the Linux half's; a weak `ENOSYS` default on a board), `sigprocmask` (the same), and the five set operations, bit arithmetic over a 64-bit `sigset_t`. **ISO C's half is missing**: `signal`, `raise`, `sig_atomic_t`, `SIG_DFL`, `SIG_IGN` and `SIG_ERR`, so a C17 program that says `signal(SIGINT, handler)` does not compile against cstd. On a board the C semantics need no OS: a table of 65 handlers, `signal` swapping an entry, `raise` calling the handler (or, for `SIG_DFL`, `abort` for `SIGABRT` and `_Exit` otherwise), as newlib does; the Linux half then defines both strongly over `rt_sigaction` and `tgkill`. The function-pointer constants are expressible in sysl (probed, above). `psignal`, `psiginfo`, `sig2str` and `str2sig` are text over `strsignal`'s table. `sigaction` and the waits need the kernel's signal frame and a restorer stub in module `asm`: (b), medium, through the hook. **Also missing**: the types `struct sigaction`, `siginfo_t`, `stack_t`, `ucontext_t`, `mcontext_t` and `union sigval` (and so a complete `struct sigevent`); the `SA_` and `SS_` flags, the `SIGEV_` constants, `SIGRTMIN` and `SIGRTMAX`, `SIG2STR_MAX`, `MINSIGSTKSZ` and `SIGSTKSZ`; and six of the base signal numbers, `SIGCONT`, `SIGSTOP`, `SIGTSTP`, `SIGTTIN`, `SIGTTOU` and `SIGWINCH` (with [XSI]'s `SIGURG`, `SIGXCPU` and `SIGXFSZ`).
+Shipped, partly. Present: `kill` (the Linux half's; a weak `ENOSYS` default on a board), `sigprocmask` (the same), and the five set operations, bit arithmetic over a 64-bit `sigset_t`. **ISO C's half is shipped** (`signal.sysl`, `signal_tests.sysl`): `signal`, `raise`, `sig_atomic_t`, `SIG_DFL`, `SIG_IGN` and `SIG_ERR` over a table of 64 handlers, `raise` calling the handler (or, for `SIG_DFL`, doing nothing for `SIGCHLD` `SIGCONT` `SIGURG` `SIGWINCH`, `abort` for `SIGABRT` and `_Exit(128 + sig)` otherwise), weak on a bare-metal target. The Linux half defines both strongly over `rt_sigaction` and `tgkill` with `sigaction`. Originally: a table of 65 handlers, `signal` swapping an entry, `raise` calling the handler (or, for `SIG_DFL`, `abort` for `SIGABRT` and `_Exit` otherwise), as newlib does; the Linux half then defines both strongly over `rt_sigaction` and `tgkill`. The function-pointer constants are expressible in sysl (probed, above). `psignal`, `psiginfo`, `sig2str` and `str2sig` are text over `strsignal`'s table. `sigaction` and the waits need the kernel's signal frame and a restorer stub in module `asm`: (b), medium, through the hook. **Also missing**: the types `struct sigaction`, `siginfo_t`, `stack_t`, `ucontext_t`, `mcontext_t` and `union sigval` (and so a complete `struct sigevent`); the `SA_` and `SS_` flags, the `SIGEV_` constants, `SIGRTMIN` and `SIGRTMAX`, `SIG2STR_MAX`, `MINSIGSTKSZ` and `SIGSTKSZ`; and (the six base numbers `SIGCONT` `SIGSTOP` `SIGTSTP` `SIGTTIN` `SIGTTOU` `SIGWINCH` are now defined, with `strsignal` lines; still missing:) (with [XSI]'s `SIGURG`, `SIGXCPU` and `SIGXFSZ`).
 
 | status | functions |
 |---|---|
 | tested (`sigset_tests.sysl`) | sigaddset sigdelset sigemptyset sigfillset sigismember |
 | tested (`tests/linux/pty.c`) | sigprocmask |
 | tested (`tests/linux/signals.c`) | kill |
-| missing (a), small | psiginfo psignal **raise** sig2str **signal** str2sig |
+| tested (`signal_tests.sysl`) | raise signal |
+| missing (a), small | psiginfo psignal sig2str str2sig |
 | missing (b), large | pthread_kill pthread_sigmask |
 | missing (b), medium | sigaction sigpending sigqueue sigsuspend sigtimedwait sigwait sigwaitinfo |
 | optional, not counted | missing: killpg [XSI] sigaltstack [XSI] |
@@ -459,7 +460,7 @@ Shipped, a sixth of it. **There is no `FILE`**, and the README does not rule it 
 
 ## `<stdlib.h>`
 
-Shipped, most of it. `malloc`, `calloc`, `realloc`, `free`, `atexit`, `exit`, `_Exit` and `abort` are the Linux half's, and on any other bare-metal target the core's weak defaults (`malloc.sysl`, `exit.sysl`). `strtold` exists where `long double` is binary64 and is absent by design where it is binary128, as `<math.h>`'s `l` forms are. **Missing, C-required**: `aligned_alloc` (the core's `Heap` hands out 16-byte-aligned blocks; a larger alignment is an over-allocation and a header), `at_quick_exit` and `quick_exit` (a second table beside `atexit`'s), and `system`, which on a board may answer 0 for a null command, as C allows where there is no command processor, and on keel needs processes. **Missing, POSIX**: `qsort_r`, `reallocarray`, `getsubopt` and `secure_getenv` are small; `setenv` and `unsetenv` edit `environ` with `malloc`; `mkstemp`, `mkostemp` and `mkdtemp` are `open(O_CREAT|O_EXCL)` and `mkdir` over names drawn from `getentropy` or `rand`, over hooks cstd already has; `realpath` needs `readlink` and `fstatat`.
+Shipped, most of it. `malloc`, `calloc`, `realloc`, `free`, `atexit`, `exit`, `_Exit` and `abort` are the Linux half's, and on any other bare-metal target the core's weak defaults (`malloc.sysl`, `exit.sysl`). `strtold` exists where `long double` is binary64 and is absent by design where it is binary128, as `<math.h>`'s `l` forms are. **Shipped since**: `aligned_alloc` (`Heap.align_block` cuts the aligned block out of an over-allocation, so `free` takes it), `at_quick_exit` and `quick_exit` (a second table beside `atexit`'s). **Missing, C-required**: `system`, which on a board may answer 0 for a null command, as C allows where there is no command processor, and on keel needs processes. **Missing, POSIX**: `qsort_r`, `reallocarray`, `getsubopt` and `secure_getenv` are small; `setenv` and `unsetenv` edit `environ` with `malloc`; `mkstemp`, `mkostemp` and `mkdtemp` are `open(O_CREAT|O_EXCL)` and `mkdir` over names drawn from `getentropy` or `rand`, over hooks cstd already has; `realpath` needs `readlink` and `fstatat`.
 
 | status | functions |
 |---|---|
@@ -470,7 +471,8 @@ Shipped, most of it. `malloc`, `calloc`, `realloc`, `free`, `atexit`, `exit`, `_
 | tested (`tests/linux/exit.c`) | **_Exit** **abort** **atexit** **exit** |
 | tested (`tests/linux/heap.c`) | **calloc** **free** **malloc** **realloc** |
 | missing (a), medium | setenv unsetenv |
-| missing (a), small | **aligned_alloc** **at_quick_exit** getsubopt mkdtemp mkostemp mkstemp qsort_r **quick_exit** reallocarray secure_getenv |
+| tested (`heap_tests.sysl`, `linux_tests.sysl`, `board_defaults_tests.sysl`) | aligned_alloc at_quick_exit quick_exit |
+| missing (a), small | getsubopt mkdtemp mkostemp mkstemp qsort_r reallocarray secure_getenv |
 | missing (b), large | **system** |
 | missing (b), medium | realpath |
 | optional, not counted | present: grantpt [XSI] posix_openpt [XSI] ptsname [XSI] ptsname_r [XSI] unlockpt [XSI]; missing: a64l [XSI] drand48 [XSI] erand48 [XSI] initstate [XSI] jrand48 [XSI] l64a [XSI] lcong48 [XSI] lrand48 [XSI] mrand48 [XSI] nrand48 [XSI] posix_memalign [ADV] putenv [XSI] random [XSI] seed48 [XSI] setkey [OB XSI] setstate [XSI] srand48 [XSI] srandom [XSI] |
@@ -665,14 +667,14 @@ C11 threads, required by POSIX.1-2024 and optional in C17. **Needs a scheduler**
 
 ## `<time.h>`
 
-Shipped, nearly complete. There is no time-zone database, so local time is UTC: `localtime`, `localtime_r`, `mktime` and `tzset` need no `TZ` and sit in the core. `time`, `clock` and `timespec_get` are in the core too, built on `clock_gettime` and compiled only for a freestanding target. Every clock, sleep and timer call is the Linux half's, with a weak `ENOSYS` default on a board. The header defines `clock_t`, `struct tm` (with `tm_gmtoff` and `tm_zone`), `struct timespec`, `struct itimerspec`, `timer_t`, `locale_t`, `CLOCKS_PER_SEC`, `TIME_UTC`, `TIMER_ABSTIME`, the four `CLOCK_` names and `tzname`, and declares `timegm` (ISO C23's; minmea calls it). **Missing**: `asctime` and `ctime`, which POSIX marks [OB] and C17 still requires (each is `strftime` of `%a %b %e %H:%M:%S %Y` and a newline into a static buffer), (a), small. `struct sigevent` is declared incomplete. **`time_t` is 32 bits on a Cortex-M and riscv32**, which POSIX.1-2024 refuses (*`<sys/types.h>`*). `daylight` and `timezone` are [XSI].
+Shipped, nearly complete. There is no time-zone database, so local time is UTC: `localtime`, `localtime_r`, `mktime` and `tzset` need no `TZ` and sit in the core. `time`, `clock` and `timespec_get` are in the core too, built on `clock_gettime` and compiled only for a freestanding target. Every clock, sleep and timer call is the Linux half's, with a weak `ENOSYS` default on a board. The header defines `clock_t`, `struct tm` (with `tm_gmtoff` and `tm_zone`), `struct timespec`, `struct itimerspec`, `timer_t`, `locale_t`, `CLOCKS_PER_SEC`, `TIME_UTC`, `TIMER_ABSTIME`, the four `CLOCK_` names and `tzname`, and declares `timegm` (ISO C23's; minmea calls it). **Shipped since**: `asctime`, `asctime_r`, `ctime` and `ctime_r` (C99's 26-byte form; a result past 26 bytes is null with `EOVERFLOW`). `struct sigevent` is declared incomplete. **`time_t` is 32 bits on a Cortex-M and riscv32**, which POSIX.1-2024 refuses (*`<sys/types.h>`*). `daylight` and `timezone` are [XSI].
 
 | status | functions |
 |---|---|
 | tested (`tests/linux/time.c`) | **clock** clock_getres clock_nanosleep clock_settime nanosleep timer_create timer_delete timer_getoverrun timer_gettime timer_settime |
 | tested (`tests/qemu/clock.c`) | **timespec_get** |
 | tested (`time_tests.sysl`) | clock_gettime **difftime** **gmtime** gmtime_r **localtime** localtime_r **mktime** **strftime** strftime_l **time** tzset |
-| missing (a), small | **asctime** **ctime** |
+| tested (`time_tests.sysl`) | asctime asctime_r ctime ctime_r |
 | optional, not counted | missing: clock_getcpuclockid [CPT] getdate [XSI] strptime [XSI] |
 
 ## `<uchar.h>`

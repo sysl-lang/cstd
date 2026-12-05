@@ -26,6 +26,10 @@ static int into(char *t, size_t n, const char *fmt, ...) {
     return r;
 }
 
+static void never_run(void) { say("FAIL atexit handler ran under quick_exit\n"); }
+static void quick_one(void) { say("quick 1\n"); }
+static void quick_two(void) { say("quick 2\n"); }
+
 int main(void) {
     board_init();
     int failures = 0;
@@ -63,6 +67,11 @@ int main(void) {
         failures++;
         say("FAIL vsnprintf %d\n");
     }
+    /* quick_exit runs the at_quick_exit handlers last first, never atexit's, then ends through _Exit. */
+    if (atexit(never_run) != 0 || at_quick_exit(quick_one) != 0 || at_quick_exit(quick_two) != 0) {
+        failures++;
+        say("FAIL registering\n");
+    }
     if (failures == 0) say("nosbrk: ok\n");
-    _Exit(failures);
+    quick_exit(failures);
 }

@@ -20,16 +20,17 @@ require, exported under its C name with `@export`.
 | `string.h` | `strlen` `strnlen` `strcmp` `strncmp` `strcpy` `strncpy` `strcat` `strncat` `strchr` `strrchr` `strstr` `strspn` `strcspn` `strpbrk` `strtok` `strtok_r` `strerror` `strerror_r` `strerror_l` `strsignal` `stpcpy` `stpncpy` `strlcpy` `strlcat` `strdup` `strndup` `strcoll` `strcoll_l` `strxfrm` `strxfrm_l` `memcpy` `memmove` `memset` `memcmp` `memchr` `memmem` — all of POSIX.1-2024's base `<string.h>` |
 | `ctype.h` | `isalnum` `isalpha` `isblank` `iscntrl` `isdigit` `isgraph` `islower` `isprint` `ispunct` `isspace` `isupper` `isxdigit` `tolower` `toupper`, and the `_l` variant of each, for the C locale |
 | `locale.h` | `setlocale` `localeconv` `newlocale` `duplocale` `freelocale` `uselocale` `getlocalename_l`, for the C locale |
-| `stdlib.h` | `atoi` `atol` `atoll` `atof` `strtol` `strtoul` `strtoll` `strtoull` `strtod` `strtof`, `strtold` where `long double` is a `double`, `abs` `labs` `llabs` `div` `ldiv` `lldiv` `qsort` `bsearch`, `rand` `srand` (`RAND_MAX` 2³¹ − 1), and the C locale's `mblen` `mbtowc` `wctomb` `mbstowcs` `wcstombs` (`MB_CUR_MAX` 1) |
+| `stdlib.h` | `atoi` `atol` `atoll` `atof` `strtol` `strtoul` `strtoll` `strtoull` `strtod` `strtof`, `strtold` where `long double` is a `double`, `abs` `labs` `llabs` `div` `ldiv` `lldiv` `qsort` `bsearch`, `rand` `srand` (`RAND_MAX` 2³¹ − 1), `aligned_alloc`, `quick_exit` `at_quick_exit`, and the C locale's `mblen` `mbtowc` `wctomb` `mbstowcs` `wcstombs` (`MB_CUR_MAX` 1) |
 | `inttypes.h` | every `PRI*`/`SCN*` macro for the target's `<stdint.h>` types, `imaxdiv_t`, `imaxabs` `imaxdiv` `strtoimax` `strtoumax` `wcstoimax` `wcstoumax` |
 | `strings.h` | `strcasecmp` `strncasecmp` `strcasecmp_l` `strncasecmp_l` (ASCII folding, C locale), `ffs` `ffsl` `ffsll` |
 | `assert.h` | `assert` (honours `NDEBUG` at each inclusion; failure writes `Assertion failed: expr (file: func: line)` to descriptor 2, then `abort`), `static_assert` |
 | `endian.h` | POSIX.1-2024's `BYTE_ORDER` `LITTLE_ENDIAN` `BIG_ENDIAN` and `be16toh` `be32toh` `be64toh` `htobe16` `htobe32` `htobe64` `htole16` `htole32` `htole64` `le16toh` `le32toh` `le64toh` |
 | `stdbit.h` | ISO C23's 14 families (`stdc_leading_zeros` `stdc_leading_ones` `stdc_trailing_zeros` `stdc_trailing_ones` `stdc_first_leading_zero` `stdc_first_leading_one` `stdc_first_trailing_zero` `stdc_first_trailing_one` `stdc_count_zeros` `stdc_count_ones` `stdc_has_single_bit` `stdc_bit_width` `stdc_bit_floor` `stdc_bit_ceil`), each as `_uc` `_us` `_ui` `_ul` `_ull` functions and as a type-generic macro, with `__STDC_ENDIAN_*__` and `__STDC_VERSION_STDBIT_H__` |
-| `errno.h` | `errno` as POSIX's macro over `__errno_location()`: one per thread where the build has thread-local storage (a hosted target, the Linux half), one object on a board; Linux's codes from `EPERM` to `ETIMEDOUT` |
+| `errno.h` | `errno` as POSIX's macro over `__errno_location()`: one per thread where the build has thread-local storage (a hosted target, the Linux half), one object on a board; Linux's codes from `EPERM` to `ETIMEDOUT`, and the thirty network, message and state codes POSIX adds (`EADDRINUSE` to `ESTALE`), each with its `strerror` line |
 | `stdio.h` | `puts` `putchar` `printf` `dprintf` `sprintf` `snprintf` `vprintf` `vdprintf` `vsprintf` `vsnprintf` |
+| `signal.h` | `signal` `raise` over the library's own table of 64 handlers (`SIG_DFL` `SIG_IGN` `SIG_ERR`, `sig_atomic_t`; a handler stays installed; `SIG_DFL` ignores `SIGCHLD` `SIGCONT` `SIGURG` `SIGWINCH`, calls `abort` for `SIGABRT` and `_Exit(128 + sig)` otherwise; weak on a bare-metal target), `kill` `sigprocmask`, the five set operations, and the base signal numbers through `SIGTTOU` and `SIGWINCH` |
 | `setjmp.h` | `setjmp` `longjmp` `sigsetjmp` `siglongjmp` |
-| `time.h` | `gmtime` `gmtime_r` `localtime` `localtime_r` `mktime` `timegm` `difftime` `strftime` `strftime_l` `tzset`, and on a freestanding target `time` `clock` `timespec_get` over `clock_gettime`; `struct tm` (with `tm_gmtoff`, `tm_zone`), `struct itimerspec`, `clock_t`, `timer_t`, `CLOCKS_PER_SEC`, `TIME_UTC`, `TIMER_ABSTIME` |
+| `time.h` | `gmtime` `gmtime_r` `localtime` `localtime_r` `mktime` `timegm` `difftime` `strftime` `strftime_l` `asctime` `asctime_r` `ctime` `ctime_r` `tzset`, and on a freestanding target `time` `clock` `timespec_get` over `clock_gettime`; `struct tm` (with `tm_gmtoff`, `tm_zone`), `struct itimerspec`, `clock_t`, `timer_t`, `CLOCKS_PER_SEC`, `TIME_UTC`, `TIMER_ABSTIME` |
 | `math.h` | all 57 functions of POSIX.1-2024 in `double` and `float`, and in `long double` where it is a `double`; the classification and comparison macros, `HUGE_VAL`, `INFINITY`, `NAN`, the `FP_` and `MATH_` constants and `M_PI` and friends |
 
 - **`rand` is musl's generator**: a 64-bit linear congruential state stepped by Knuth's MMIX
@@ -475,6 +476,11 @@ whole image with no `malloc`, `free` or `abort` of its own and gets the right su
   over `sbrk` and `_Exit`, and those two are the platform's: `linux/` answers both for Linux's ABI,
   and a board defines them over its heap region and whatever ends a run there. Until it does, cstd's
   weak defaults answer `ENOMEM` and trap (*On a board*).
+- **Signals the kernel delivers.** `signal` and `raise` run a table of handlers inside the program, so a
+  signal sent by `kill` from another process, or by the kernel, does not reach a handler: that needs
+  `sigaction` and a signal frame, which are the Linux half's to come. Only the base signal numbers
+  `SIGHUP` to `SIGTERM`, `SIGCHLD` to `SIGTTOU` and `SIGWINCH` are defined; `SIGSTKFLT`, `SIGURG`,
+  `SIGXCPU`, `SIGXFSZ` and the real-time signals are not.
 - **`FILE` and the rest of stdio.** Buffered streams are not written yet.
 - **`long double` beyond binary64: `strtold`, `%Lf`, and the `l` functions of `<math.h>` where
   `long double` is binary128.** cstd's floats are `double` and `float`; where `long double` is a

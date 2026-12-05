@@ -63,7 +63,7 @@ POSIX.1-2024 dropped it.
 
 ### Stage 1: C99 complete
 
-1. **`<signal.h>`'s C half and the small C gaps** (S). `signal`, `raise`, `sig_atomic_t`, `SIG_DFL`,
+1. **`<signal.h>`'s C half and the small C gaps** (S). *Shipped.* `signal`, `raise`, `sig_atomic_t`, `SIG_DFL`,
    `SIG_IGN`, `SIG_ERR` in the core (a table of handlers; `raise` calls one, or for `SIG_DFL` aborts on
    `SIGABRT` and `_Exit`s otherwise); the six missing base signal numbers; `asctime`, `ctime`;
    `aligned_alloc`, `quick_exit`, `at_quick_exit`; the thirty missing `errno` codes with their

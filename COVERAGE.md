@@ -20,7 +20,7 @@ strongly.
 |---|---:|---:|---:|
 | `assert.h` | 1 | 1 | 0 |
 | no header | 2 | 2 | 0 |
-| `signal.h` | 9 | 9 | 0 |
+| `signal.h` | 11 | 11 | 0 |
 | `fcntl.h` | 8 | 8 | 0 |
 | `inttypes.h` | 6 | 6 | 0 |
 | `sys/stat.h` | 6 | 6 | 0 |
@@ -30,14 +30,14 @@ strongly.
 | `endian.h` | 12 | 12 | 0 |
 | `ctype.h` | 28 | 28 | 0 |
 | `unistd.h` | 33 | 33 | 0 |
-| `time.h` | 34 | 34 | 0 |
+| `time.h` | 38 | 38 | 0 |
 | `string.h` | 36 | 36 | 0 |
-| `stdlib.h` | 48 | 48 | 0 |
+| `stdlib.h` | 54 | 54 | 0 |
 | `stdbit.h` | 70 | 70 | 0 |
 | `math.h` | 171 | 171 | 0 |
-| **all** | **488** | **488** | **0** |
+| **all** | **500** | **500** | **0** |
 
-The Linux half's 51 are tested only where the `cstd-test` colima profile is running (README §
+The Linux half's 54 are tested only where the `cstd-test` colima profile is running (README §
 Testing); elsewhere `linux_tests.sysl` skips.
 
 Findings:
@@ -65,6 +65,8 @@ Findings:
 | `sigaddset` | portable | sigset_tests.sysl |
 | `sigdelset` | portable | sigset_tests.sysl |
 | `sigismember` | portable | sigset_tests.sysl |
+| `signal` | portable | signal_tests.sysl |
+| `raise` | portable | signal_tests.sysl |
 
 ## No header
 
@@ -206,6 +208,10 @@ Findings:
 | `abort` | freestanding | defaults.c |
 | `abort` | linux | linux_tests.sysl |
 | `abs` | portable | stdlib_tests.sysl |
+| `aligned_alloc` | freestanding | heap.c, heap_tests.sysl, board_defaults_tests.sysl |
+| `aligned_alloc` | linux | linux_tests.sysl |
+| `at_quick_exit` | freestanding | nosbrk.c |
+| `at_quick_exit` | linux | linux_tests.sysl |
 | `atexit` | freestanding | heap.c |
 | `atexit` | linux | linux_tests.sysl |
 | `atof` | portable | strtod_tests.sysl |
@@ -241,6 +247,8 @@ Findings:
 | `ptsname_r` | linux | linux_tests.sysl |
 | `qsort` | portable | stdlib_tests.sysl |
 | `rand` | portable | stdlib_tests.sysl |
+| `quick_exit` | freestanding | nosbrk.c |
+| `quick_exit` | linux | linux_tests.sysl |
 | `realloc` | freestanding | heap.c, nosbrk.c |
 | `realloc` | linux | linux_tests.sysl |
 | `srand` | portable | stdlib_tests.sysl |
@@ -302,11 +310,15 @@ Findings:
 | `clock_getres` | freestanding | stubs.c |
 | `clock_getres` | linux | linux_tests.sysl |
 | `clock_gettime` | freestanding | stubs.c |
+| `asctime` | portable | time_tests.sysl |
+| `asctime_r` | portable | time_tests.sysl |
 | `clock_gettime` | linux | linux_tests.sysl |
 | `clock_nanosleep` | freestanding | stubs.c |
 | `clock_nanosleep` | linux | linux_tests.sysl |
 | `clock_settime` | freestanding | stubs.c |
 | `clock_settime` | linux | linux_tests.sysl |
+| `ctime` | portable | time_tests.sysl |
+| `ctime_r` | portable | time_tests.sysl |
 | `difftime` | portable | clock.c, time_tests.sysl |
 | `gmtime` | portable | clock.c, time_tests.sysl |
 | `gmtime_r` | portable | clock.c, time_tests.sysl |
