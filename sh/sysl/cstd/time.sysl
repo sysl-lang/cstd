@@ -97,7 +97,7 @@ end fill
 // The seconds since the Epoch that `tm`'s fields name read as UTC, each field taken at whatever
 // value it holds: a month of 13 is the next January, a day of 0 the last day of the month before, a
 // second of -1 the last second of the minute before. Every `int` field fits without overflow.
-private seconds_of(tm: *Tm) -> i64
+private seconds_of(tm: *const Tm) -> i64
     val mon = i64(tm.tm_mon)
     val y = i64(tm.tm_year) + 1900 + div_floor(mon, 12)
     val days = days_from_civil(y, mod_floor(mon, 12) + 1, 1) + i64(tm.tm_mday) - 1
@@ -107,20 +107,20 @@ private seconds_of(tm: *Tm) -> i64
 private var shared_tm: Tm
 
 @export("gmtime_r")
-gmtime_r(t: *Long, tm: *Tm) -> *Tm
+gmtime_r(t: *const Long, tm: *Tm) -> *Tm
     if !fill(i64(*t), tm)
         errno = EOVERFLOW
         return null
     tm
 
 @export("gmtime")
-gmtime(t: *Long) -> *Tm = gmtime_r(t, &shared_tm)
+gmtime(t: *const Long) -> *Tm = gmtime_r(t, &shared_tm)
 
 @export("localtime_r")
-localtime_r(t: *Long, tm: *Tm) -> *Tm = gmtime_r(t, tm)
+localtime_r(t: *const Long, tm: *Tm) -> *Tm = gmtime_r(t, tm)
 
 @export("localtime")
-localtime(t: *Long) -> *Tm = gmtime_r(t, &shared_tm)
+localtime(t: *const Long) -> *Tm = gmtime_r(t, &shared_tm)
 
 // The fields are normalised in place, `tm_wday` and `tm_yday` set from the date, and `tm_isdst`,
 // which names no zone here, set to 0 whatever it was. A time `time_t` cannot hold, or a normalised
@@ -250,7 +250,7 @@ private iso_weeks(y: i64) -> i64
     if jan1 == 4 || (jan1 == 3 && is_leap(y)) then 53 else 52
 
 // The week-based year and week number of `tm`'s date, from its year, day of the year and weekday.
-private iso_week(tm: *Tm) -> (i64, i64)
+private iso_week(tm: *const Tm) -> (i64, i64)
     val y = i64(tm.tm_year) + 1900
     val monday_based = mod_floor(i64(tm.tm_wday) + 6, 7)
     val week = div_floor(i64(tm.tm_yday) - monday_based + 10, 7)
@@ -258,7 +258,7 @@ private iso_week(tm: *Tm) -> (i64, i64)
     if week > iso_weeks(y) then return (y + 1, 1)
     (y, week)
 
-private year_of(tm: *Tm) -> i64 = i64(tm.tm_year) + 1900
+private year_of(tm: *const Tm) -> i64 = i64(tm.tm_year) + 1900
 
 // A year's last two digits, of its magnitude: the year -1 is `01`.
 private last_two(y: i64) -> i64 = if y < 0 then -(y % 100) else y % 100
@@ -269,7 +269,7 @@ private put_year(s: *Sink, y: i64)
     put_number(s, y, 4, '0')
 
 // One conversion, written to `s`; false for a conversion the standard does not define.
-private convert(s: *Sink, conv: u8, tm: *Tm) -> bool
+private convert(s: *Sink, conv: u8, tm: *const Tm) -> bool
     conv match
         'a' -> put_name(s, DAY_NAMES, tm.tm_wday, false)
         'A' -> put_name(s, DAY_NAMES, tm.tm_wday, true)
@@ -329,7 +329,7 @@ end convert
 // text with its sign and leading zeros taken off, then a sign, then zeros to `width`. The sign is
 // `-` for a year before 0, and `+` under the `+` flag where the year's field would otherwise take
 // more than four bytes (two for `%C`).
-private put_padded(s: *Sink, conv: u8, tm: *Tm, width: i64, plus: bool) -> bool
+private put_padded(s: *Sink, conv: u8, tm: *const Tm, width: i64, plus: bool) -> bool
     var bytes: [48]u8
     var text = Sink.memory(&bytes[0], bytes.len)
     if !convert(&text, conv, tm) then return false
@@ -358,7 +358,7 @@ end put_padded
 
 private is_year_conv(c: u8) -> bool = c is 'C' | 'F' | 'G' | 'Y'
 
-private format(s: *Sink, fmt: *u8, tm: *Tm) -> bool
+private format(s: *Sink, fmt: *const u8, tm: *const Tm) -> bool
     var i: usize = 0
     loop
         val c = fmt[i]
@@ -386,7 +386,7 @@ private format(s: *Sink, fmt: *u8, tm: *Tm) -> bool
 end format
 
 @export("strftime")
-strftime(dst: *u8, max: usize, fmt: *u8, tm: *Tm) -> usize
+strftime(dst: *u8, max: usize, fmt: *const u8, tm: *const Tm) -> usize
     var s = Sink.memory(dst, max)
     val ok = format(&s, fmt, tm)
     val fits = ok && s.total < max
@@ -397,7 +397,7 @@ strftime(dst: *u8, max: usize, fmt: *u8, tm: *Tm) -> usize
     s.total
 
 @export("strftime_l")
-strftime_l(dst: *u8, max: usize, fmt: *u8, tm: *Tm, locale: *u8) -> usize = strftime(dst, max, fmt, tm)
+strftime_l(dst: *u8, max: usize, fmt: *const u8, tm: *const Tm, locale: *u8) -> usize = strftime(dst, max, fmt, tm)
 
 // `asctime`, `asctime_r`, `ctime` and `ctime_r`: C's fixed 26-byte form, `Sun Sep 16 01:03:52 1973\n`,
 // that is `%.3s %.3s%3d %.2d:%.2d:%.2d %d\n` over the C locale's day and month names, built here
@@ -414,7 +414,7 @@ private put_abbrev(s: *Sink, names: []const *u8, at: i32)
     if at < 0 || usize(at) >= names.len then return put_text(s, c"???")
     put_name(s, names, at, false)
 
-private asctime_into(tm: *Tm, dst: *u8) -> *u8
+private asctime_into(tm: *const Tm, dst: *u8) -> *u8
     var s = Sink.memory(dst, ASCTIME_SIZE)
     put_abbrev(&s, DAY_NAMES, tm.tm_wday)
     s.put(' ')
@@ -439,19 +439,19 @@ private asctime_into(tm: *Tm, dst: *u8) -> *u8
 private var asctime_buffer: [ASCTIME_SIZE]u8
 
 @export("asctime_r")
-asctime_r(tm: *Tm, dst: *u8) -> *u8 = asctime_into(tm, dst)
+asctime_r(tm: *const Tm, dst: *u8) -> *u8 = asctime_into(tm, dst)
 
 @export("asctime")
-asctime(tm: *Tm) -> *u8 = asctime_into(tm, &asctime_buffer[0])
+asctime(tm: *const Tm) -> *u8 = asctime_into(tm, &asctime_buffer[0])
 
 @export("ctime_r")
-ctime_r(t: *Long, dst: *u8) -> *u8
+ctime_r(t: *const Long, dst: *u8) -> *u8
     var tm: Tm
     if localtime_r(t, &tm) == null then return null
     asctime_into(&tm, dst)
 
 @export("ctime")
-ctime(t: *Long) -> *u8
+ctime(t: *const Long) -> *u8
     val tm = localtime(t)
     if tm == null then return null
     asctime_into(tm, &asctime_buffer[0])

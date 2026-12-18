@@ -5,12 +5,12 @@ module sh.sysl.cstd
 // or makes no progress leaves `errno` as `write` set it and the function answers `EOF`.
 
 @needs(os)
-private extern "write" stdout_write(fd: i32, bytes: *u8, n: usize) -> isize
+private extern "write" stdout_write(fd: i32, bytes: *const u8, n: usize) -> isize
 
 private const EOF: i32 = -1
 
 // Hands all `n` bytes to descriptor 1, or stops at the first write that fails.
-private write_all(bytes: *u8, n: usize) -> bool
+private write_all(bytes: *const u8, n: usize) -> bool
     var done: usize = 0
     while done < n
         val wrote = stdout_write(1, &bytes[done], n - done)
@@ -19,7 +19,7 @@ private write_all(bytes: *u8, n: usize) -> bool
     true
 
 @export("puts")
-puts(s: *nonnull u8) -> i32
+puts(s: *const nonnull u8) -> i32
     if !write_all(s, strlen(s)) then return EOF
     var newline: u8 = '\n'
     if !write_all(&newline, 1) then return EOF

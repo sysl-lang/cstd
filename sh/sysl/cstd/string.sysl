@@ -9,49 +9,55 @@ module sh.sysl.cstd
 // these definitions ahead of the system's, so what a test observes is this library.
 //
 // A C `char *` is a `*u8` and a `void *` is a `*u8` too: the ABI is one pointer either way, and the
-// header in `include/` carries the `const` and the `void` C wants to see. Bytes are compared as
+// header in `include/` carries the `void` C wants to see. A `const` in the header is a `*const u8`
+// here, because a sysl `extern` of the same symbol — the standard library's own `strlen`, `memmove`
+// and `memchr` among them — is held to this definition's signature, `const` included. The searches
+// (`strchr`, `strstr`, `memchr` and the rest) answer a `*const u8` into the string they were handed:
+// C's `char *` there hands back writability the caller never gave, and sysl has no way to write that
+// short of `ptr_cast`. The standard library's own `memchr` declaration answers `*const u8` for the
+// same reason. Bytes are compared as
 // `unsigned char`, as C requires of `strcmp` and `memcmp`, and an `int` that names a byte is
 // converted to one as C converts it, by its low eight bits (`u8.wrap`).
 
 @export("strlen")
-strlen(s: *nonnull u8) -> usize
+strlen(s: *const nonnull u8) -> usize
     var n: usize = 0
     while s[n] != 0 do n += 1
     n
 
 @export("strcmp")
-strcmp(a: *nonnull u8, b: *nonnull u8) -> i32
+strcmp(a: *const nonnull u8, b: *const nonnull u8) -> i32
     var i: usize = 0
     while a[i] != 0 && a[i] == b[i] do i += 1
     i32(a[i]) - i32(b[i])
 
 @export("strncmp")
-strncmp(a: *u8, b: *u8, n: usize) -> i32
+strncmp(a: *const u8, b: *const u8, n: usize) -> i32
     for i in 0..<n
         if a[i] != b[i] then return i32(a[i]) - i32(b[i])
         if a[i] == 0 then return 0
     0
 
 @export("strcpy")
-strcpy(dst: *u8, src: *u8) -> *u8
+strcpy(dst: *u8, src: *const u8) -> *u8
     stpcpy(dst, src)
     dst
 
 // Copies at most `n` bytes and fills the rest of the `n` with zeros — and, as C specifies, leaves
 // `dst` unterminated when `src` is `n` bytes or longer.
 @export("strncpy")
-strncpy(dst: *u8, src: *u8, n: usize) -> *u8
+strncpy(dst: *u8, src: *const u8, n: usize) -> *u8
     stpncpy(dst, src, n)
     dst
 
 @export("strcat")
-strcat(dst: *nonnull u8, src: *u8) -> *u8
+strcat(dst: *nonnull u8, src: *const u8) -> *u8
     strcpy(&dst[strlen(dst)], src)
     dst
 
 // Appends at most `n` bytes of `src` and always terminates, so `dst` needs `n + 1` bytes free.
 @export("strncat")
-strncat(dst: *nonnull u8, src: *u8, n: usize) -> *u8
+strncat(dst: *nonnull u8, src: *const u8, n: usize) -> *u8
     val end = &dst[strlen(dst)]
     val len = strnlen(src, n)
     memcpy(end, src, len)
@@ -60,7 +66,7 @@ strncat(dst: *nonnull u8, src: *u8, n: usize) -> *u8
 
 // The terminator is part of the string here: `strchr(s, 0)` answers the address of the zero.
 @export("strchr")
-strchr(s: *u8, c: i32) -> *u8
+strchr(s: *const u8, c: i32) -> *const u8
     val want = u8.wrap(c)
     var i: usize = 0
     loop
@@ -69,9 +75,9 @@ strchr(s: *u8, c: i32) -> *u8
         i += 1
 
 @export("strrchr")
-strrchr(s: *u8, c: i32) -> *u8
+strrchr(s: *const u8, c: i32) -> *const u8
     val want = u8.wrap(c)
-    var last: *u8 = null
+    var last: *const u8 = null
     var i: usize = 0
     loop
         if s[i] == want then last = &s[i]
@@ -80,7 +86,7 @@ strrchr(s: *u8, c: i32) -> *u8
 
 // An empty needle is found at the start of any haystack, the empty one included.
 @export("strstr")
-strstr(haystack: *u8, needle: *nonnull u8) -> *u8
+strstr(haystack: *const u8, needle: *const nonnull u8) -> *const u8
     val n = strlen(needle)
     var i: usize = 0
     loop
@@ -89,29 +95,29 @@ strstr(haystack: *u8, needle: *nonnull u8) -> *u8
         i += 1
 
 // Whether byte `b` is one of the bytes of the C string `set`. The terminator never is.
-private in_set(b: u8, set: *u8) -> bool = b != 0 && strchr(set, b) != null
+private in_set(b: u8, set: *const u8) -> bool = b != 0 && strchr(set, b) != null
 
 @export("strspn")
-strspn(s: *u8, accept: *u8) -> usize
+strspn(s: *const u8, accept: *const u8) -> usize
     var n: usize = 0
     while s[n] != 0 && in_set(s[n], accept) do n += 1
     n
 
 @export("strcspn")
-strcspn(s: *u8, reject: *u8) -> usize
+strcspn(s: *const u8, reject: *const u8) -> usize
     var n: usize = 0
     while s[n] != 0 && !in_set(s[n], reject) do n += 1
     n
 
 @export("strpbrk")
-strpbrk(s: *u8, accept: *u8) -> *u8
+strpbrk(s: *const u8, accept: *const u8) -> *const u8
     val at = &s[strcspn(s, accept)]
     if at[0] == 0 then null else at
 
 // The reentrant tokenizer. `save` holds where the next call resumes, so a caller passes `null` for
 // `s` on every call after the first; a token is terminated in place by overwriting its delimiter.
 @export("strtok_r")
-strtok_r(s: *u8, delim: *u8, save: **u8) -> *u8
+strtok_r(s: *u8, delim: *const u8, save: **u8) -> *u8
     val start = if s != null then s else *save
     if start == null then return null
     val token = &start[strspn(start, delim)]
@@ -124,14 +130,14 @@ strtok_r(s: *u8, delim: *u8, save: **u8) -> *u8
     token
 
 @export("memcpy")
-memcpy(dst: *u8, src: *u8, n: usize) -> *u8
+memcpy(dst: *u8, src: *const u8, n: usize) -> *u8
     for i in 0..<n do dst[i] = src[i]
     dst
 
 // Overlap is allowed, so the copy runs backwards exactly when `dst` starts inside `src`'s bytes —
 // the one case where a forward copy would overwrite a byte before reading it.
 @export("memmove")
-memmove(dst: *u8, src: *u8, n: usize) -> *u8
+memmove(dst: *u8, src: *const u8, n: usize) -> *u8
     val gap = dst - src
     if gap > 0 && usize(gap) < n
         var i = n
@@ -149,13 +155,13 @@ memset(dst: *u8, c: i32, n: usize) -> *u8
     dst
 
 @export("memcmp")
-memcmp(a: *u8, b: *u8, n: usize) -> i32
+memcmp(a: *const u8, b: *const u8, n: usize) -> i32
     for i in 0..<n
         if a[i] != b[i] then return i32(a[i]) - i32(b[i])
     0
 
 @export("memchr")
-memchr(s: *u8, c: i32, n: usize) -> *u8
+memchr(s: *const u8, c: i32, n: usize) -> *const u8
     val want = u8.wrap(c)
     for i in 0..<n
         if s[i] == want then return &s[i]
@@ -163,7 +169,7 @@ memchr(s: *u8, c: i32, n: usize) -> *u8
 
 // Like `strlen`, but never looks past `n` bytes, so a buffer that is not terminated is safe.
 @export("strnlen")
-strnlen(s: *u8, n: usize) -> usize
+strnlen(s: *const u8, n: usize) -> usize
     var i: usize = 0
     while i < n && s[i] != 0 do i += 1
     i
@@ -173,7 +179,7 @@ strnlen(s: *u8, n: usize) -> usize
 private var strtok_save: *u8 = null
 
 @export("strtok")
-strtok(s: *u8, delim: *u8) -> *u8 = strtok_r(s, delim, &strtok_save)
+strtok(s: *u8, delim: *const u8) -> *u8 = strtok_r(s, delim, &strtok_save)
 
 // The message for an errno value: `Success` for 0 and one line for each code `errno.sysl` defines,
 // in glibc's words. Any other number gets the fixed text `Unknown error`, without the number — a C
@@ -313,7 +319,7 @@ strsignal(sig: i32) -> *u8 = sig match
 // `strcpy` that answers the address of the terminator it wrote, so a chain of copies never has to
 // find the end again.
 @export("stpcpy")
-stpcpy(dst: *u8, src: *u8) -> *u8
+stpcpy(dst: *u8, src: *const u8) -> *u8
     var i: usize = 0
     loop
         dst[i] = src[i]
@@ -323,7 +329,7 @@ stpcpy(dst: *u8, src: *u8) -> *u8
 // `strncpy` that answers where the copy ended: the first NUL it padded with, or `&dst[n]` when `src`
 // filled all `n` bytes and left `dst` unterminated.
 @export("stpncpy")
-stpncpy(dst: *u8, src: *u8, n: usize) -> *u8
+stpncpy(dst: *u8, src: *const u8, n: usize) -> *u8
     val len = strnlen(src, n)
     memcpy(dst, src, len)
     memset(&dst[len], 0, n - len)
@@ -333,7 +339,7 @@ stpncpy(dst: *u8, src: *u8, n: usize) -> *u8
 // is written. The answer is the whole length of `src`, so an answer of `size` or more says the copy
 // was cut short.
 @export("strlcpy")
-strlcpy(dst: *u8, src: *nonnull u8, size: usize) -> usize
+strlcpy(dst: *u8, src: *const nonnull u8, size: usize) -> usize
     val len = strlen(src)
     if size > 0
         val n = len.min(size - 1)
@@ -345,7 +351,7 @@ strlcpy(dst: *u8, src: *nonnull u8, size: usize) -> usize
 // length it tried to make, `strnlen(dst, size) + strlen(src)`. A `dst` with no NUL in its first
 // `size` bytes is left exactly as it was.
 @export("strlcat")
-strlcat(dst: *u8, src: *nonnull u8, size: usize) -> usize
+strlcat(dst: *u8, src: *const nonnull u8, size: usize) -> usize
     val have = strnlen(dst, size)
     if have == size then return size + strlen(src)
     have + strlcpy(&dst[have], src, size - have)
@@ -353,7 +359,7 @@ strlcat(dst: *u8, src: *nonnull u8, size: usize) -> usize
 // The first place the `nlen` bytes of `needle` occur in the `hlen` bytes of `haystack`. An empty
 // needle is found at the start; a needle longer than the haystack is found nowhere.
 @export("memmem")
-memmem(haystack: *u8, hlen: usize, needle: *u8, nlen: usize) -> *u8
+memmem(haystack: *const u8, hlen: usize, needle: *const u8, nlen: usize) -> *const u8
     if nlen == 0 then return haystack
     if hlen < nlen then return null
     for i in 0..hlen - nlen
@@ -366,7 +372,7 @@ private extern "malloc" c_malloc(n: usize) -> *u8
 
 // A new string holding the `len` bytes at `s` and a terminator, or null with `ENOMEM` when the
 // allocation fails. `errno` is set here because a board's `malloc` need not set it.
-private duplicate(s: *u8, len: usize) -> *u8
+private duplicate(s: *const u8, len: usize) -> *u8
     val copy = c_malloc(len + 1)
     if copy == null
         errno = ENOMEM
@@ -376,29 +382,29 @@ private duplicate(s: *u8, len: usize) -> *u8
     copy
 
 @export("strdup")
-strdup(s: *nonnull u8) -> *u8 =duplicate(s, strlen(s))
+strdup(s: *const nonnull u8) -> *u8 = duplicate(s, strlen(s))
 
 // At most `size` bytes of `s`, terminated. It reads no further than `size` bytes, so `s` need not be
 // terminated, and it allocates only what the copy needs.
 @export("strndup")
-strndup(s: *u8, size: usize) -> *u8 = duplicate(s, strnlen(s, size))
+strndup(s: *const u8, size: usize) -> *u8 = duplicate(s, strnlen(s, size))
 
 // Only the C locale exists, and its collating order is the order of the bytes as `unsigned char`, so
 // collating is comparing and a transformed string is the string itself.
 @export("strcoll")
-strcoll(a: *nonnull u8, b: *nonnull u8) -> i32 = strcmp(a, b)
+strcoll(a: *const nonnull u8, b: *const nonnull u8) -> i32 = strcmp(a, b)
 
 @export("strcoll_l")
-strcoll_l(a: *nonnull u8, b: *nonnull u8, locale: *u8) -> i32 = strcmp(a, b)
+strcoll_l(a: *const nonnull u8, b: *const nonnull u8, locale: *u8) -> i32 = strcmp(a, b)
 
 // The transform of `src`, which in the C locale is `src`, copied with its terminator when it fits in
 // `n` bytes. When it does not, `dst` is left untouched (the standard leaves it unspecified), so `dst`
 // may be null when `n` is 0. The answer is the transform's length either way.
 @export("strxfrm")
-strxfrm(dst: *u8, src: *nonnull u8, n: usize) -> usize
+strxfrm(dst: *u8, src: *const nonnull u8, n: usize) -> usize
     val len = strlen(src)
     if len < n then memcpy(dst, src, len + 1)
     len
 
 @export("strxfrm_l")
-strxfrm_l(dst: *u8, src: *nonnull u8, n: usize, locale: *u8) -> usize = strxfrm(dst, src, n)
+strxfrm_l(dst: *u8, src: *const nonnull u8, n: usize, locale: *u8) -> usize = strxfrm(dst, src, n)

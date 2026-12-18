@@ -11,7 +11,7 @@ import sysl.c.{va_arg, va_end, va_start}
 read(fd: i32, buf: *u8, n: usize) -> isize = isize(checked(call(SYS_READ, arg(fd), addr(buf), arg(n))))
 
 @export("write")
-write(fd: i32, buf: *u8, n: usize) -> isize = isize(checked(call(SYS_WRITE, arg(fd), addr(buf), arg(n))))
+write(fd: i32, buf: *const u8, n: usize) -> isize = isize(checked(call(SYS_WRITE, arg(fd), addr(buf), arg(n))))
 
 @export("close")
 close(fd: i32) -> i32 = i32(checked(call(SYS_CLOSE, arg(fd))))
@@ -31,14 +31,14 @@ private open_mode(flags: i32, ap: *va_list) -> u64
     va_arg[u32](*ap)
 
 @export("openat")
-openat(dirfd: i32, path: *u8, flags: i32, ...) -> i32
+openat(dirfd: i32, path: *const u8, flags: i32, ...) -> i32
     var ap: va_list
     va_start(ap)
     defer va_end(ap)
     i32(checked(call(SYS_OPENAT, arg(dirfd), addr(path), arg(flags), open_mode(flags, &ap))))
 
 @export("open")
-open(path: *u8, flags: i32, ...) -> i32
+open(path: *const u8, flags: i32, ...) -> i32
     var ap: va_list
     va_start(ap)
     defer va_end(ap)
@@ -89,7 +89,7 @@ getcwd(buf: *u8, size: usize) -> *u8
 fstat(fd: i32, st: *u8) -> i32 = i32(checked(call(SYS_FSTAT, arg(fd), addr(st))))
 
 @export("stat")
-stat(path: *u8, st: *u8) -> i32 = i32(checked(call(SYS_NEWFSTATAT, arg(AT_FDCWD), addr(path), addr(st))))
+stat(path: *const u8, st: *u8) -> i32 = i32(checked(call(SYS_NEWFSTATAT, arg(AT_FDCWD), addr(path), addr(st))))
 
 @export("kill")
 kill(pid: i32, sig: i32) -> i32 = i32(checked(call(SYS_KILL, arg(pid), arg(sig))))
@@ -98,12 +98,12 @@ kill(pid: i32, sig: i32) -> i32 = i32(checked(call(SYS_KILL, arg(pid), arg(sig))
 // `SIG_BLOCK`, `SIG_UNBLOCK`, `SIG_SETMASK` are 0, 1, 2, as the call takes them. Either set may be
 // null: no change, or no answer wanted. `sigsetjmp` reaches the mask through this.
 @export("sigprocmask")
-sigprocmask(how: i32, set: *u8, old: *u8) -> i32 =
+sigprocmask(how: i32, set: *const u8, old: *u8) -> i32 =
     i32(checked(call(SYS_RT_SIGPROCMASK, arg(how), addr(set), addr(old), 8)))
 
 // `struct timespec` is two 64-bit words, seconds and nanoseconds.
 @export("nanosleep")
-nanosleep(req: *u8, rem: *u8) -> i32 = i32(checked(call(SYS_NANOSLEEP, addr(req), addr(rem))))
+nanosleep(req: *const u8, rem: *u8) -> i32 = i32(checked(call(SYS_NANOSLEEP, addr(req), addr(rem))))
 
 // `time`, `clock` and `timespec_get` in the core read the clock through this, as a `Timespec`.
 @export("clock_gettime")
@@ -114,7 +114,7 @@ clock_gettime(clock: i32, ts: *Timespec) -> i32 =
 clock_getres(clock: i32, res: *u8) -> i32 = i32(checked(call(SYS_CLOCK_GETRES, arg(clock), addr(res))))
 
 @export("clock_settime")
-clock_settime(clock: i32, ts: *u8) -> i32 = i32(checked(call(SYS_CLOCK_SETTIME, arg(clock), addr(ts))))
+clock_settime(clock: i32, ts: *const u8) -> i32 = i32(checked(call(SYS_CLOCK_SETTIME, arg(clock), addr(ts))))
 
 // The one call of these that answers its error number itself, as the kernel's negated answer, and
 // leaves `errno` alone. POSIX makes the calling thread's own CPU-time clock EINVAL, where Linux
@@ -122,7 +122,7 @@ clock_settime(clock: i32, ts: *u8) -> i32 = i32(checked(call(SYS_CLOCK_SETTIME, 
 const CLOCK_THREAD_CPUTIME_ID: i32 = 3
 
 @export("clock_nanosleep")
-clock_nanosleep(clock: i32, flags: i32, req: *u8, rem: *u8) -> i32
+clock_nanosleep(clock: i32, flags: i32, req: *const u8, rem: *u8) -> i32
     if clock == CLOCK_THREAD_CPUTIME_ID then return EINVAL
     i32(-call(SYS_CLOCK_NANOSLEEP, arg(clock), arg(flags), addr(req), addr(rem)))
 
@@ -143,12 +143,12 @@ timer_getoverrun(timer: i32) -> i32 = i32(checked(call(SYS_TIMER_GETOVERRUN, arg
 timer_gettime(timer: i32, value: *u8) -> i32 = i32(checked(call(SYS_TIMER_GETTIME, arg(timer), addr(value))))
 
 @export("timer_settime")
-timer_settime(timer: i32, flags: i32, value: *u8, old: *u8) -> i32 =
+timer_settime(timer: i32, flags: i32, value: *const u8, old: *u8) -> i32 =
     i32(checked(call(SYS_TIMER_SETTIME, arg(timer), arg(flags), addr(value), addr(old))))
 
 // `open(path, O_CREAT | O_WRONLY | O_TRUNC, mode)`.
 @export("creat")
-creat(path: *u8, mode: u32) -> i32 = i32(checked(call(SYS_OPENAT, arg(AT_FDCWD), addr(path), 0x241, arg(mode))))
+creat(path: *const u8, mode: u32) -> i32 = i32(checked(call(SYS_OPENAT, arg(AT_FDCWD), addr(path), 0x241, arg(mode))))
 
 // The commands that take a third argument: `F_DUPFD`, `F_SETFD`, `F_SETFL` and `F_DUPFD_CLOEXEC` an
 // `int`, the lock commands a pointer to a `struct flock`. A caller of any other passes none, and C

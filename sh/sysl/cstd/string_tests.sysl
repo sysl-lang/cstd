@@ -65,13 +65,13 @@ strcmp_orders()
         -1
         """)
 
-// `strlen` and `strcmp` take `*nonnull` pointers while the standard library declares `strlen` with a
-// plain `*u8`, as C code does. The two declarations of one symbol stand together, a call through the
-// looser one reaches cstd's, and a null handed in stops at the export's entry check.
-private extern "strlen" loose_strlen(s: *u8) -> usize
-private extern "strcmp" loose_strcmp(a: *u8, b: *u8) -> i32
+// `strlen` and `strcmp` take `*const nonnull` pointers while the standard library declares `strlen`
+// with a plain `*const u8`, as C code does. The two declarations of one symbol stand together, a call
+// through the looser one reaches cstd's, and a null handed in stops at the export's entry check.
+private extern "strlen" loose_strlen(s: *const u8) -> usize
+private extern "strcmp" loose_strcmp(a: *const u8, b: *const u8) -> i32
 
-@test("strlen and strcmp take *nonnull, beside an extern of the same symbol that takes *u8")
+@test("strlen and strcmp take *const nonnull, beside an extern of the same symbol that takes *const u8")
 nonnull_beside_a_loose_extern()
     assert_eq(loose_strlen(c"four"), 4)
     assert_eq(strlen(c"four"), 4)

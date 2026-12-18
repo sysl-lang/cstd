@@ -38,7 +38,7 @@ import sysl.raw.ptr_cast
 // The float conversions `%f %F %e %E %g %G %a %A` are in `printf_float.sysl`.
 
 @needs(os)
-private extern "write" c_write(fd: i32, bytes: *u8, n: usize) -> isize
+private extern "write" c_write(fd: i32, bytes: *const u8, n: usize) -> isize
 
 // How many bytes a descriptor's output gathers before it is handed to `write`.
 private const STAGE: usize = 256

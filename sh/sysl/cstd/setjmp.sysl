@@ -279,7 +279,7 @@ asm
 // The signal mask is the operating system's, so it is read and set through `sigprocmask`, which
 // the platform supplies as it supplies `write`.
 @needs(os)
-private extern "sigprocmask" c_sigprocmask(how: i32, set: *u8, old: *u8) -> i32
+private extern "sigprocmask" c_sigprocmask(how: i32, set: *const u8, old: *u8) -> i32
 
 // `SIG_SETMASK`, which is not the same number everywhere.
 #if macos

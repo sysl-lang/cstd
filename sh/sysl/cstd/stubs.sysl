@@ -12,7 +12,10 @@ import sysl.raw.ptr_cast
 // the program's own image would answer them in that libc's place.
 //
 // The signatures are the headers' (`<unistd.h>`, `<fcntl.h>`, `<sys/stat.h>`, `<signal.h>`,
-// `<time.h>`): `off_t` and `ssize_t` are `long`, so `isize`; `timer_t` is the kernel's `int`.
+// `<time.h>`): `off_t` and `ssize_t` are `long`, so `isize`; `timer_t` is the kernel's `int`. A
+// `const` input is a `*const`, except where the standard library declares the same symbol with a
+// plain `*u8` — `getenv`, `unlink`, `rmdir`, `mkdir`, `chdir` — since an export is held to every
+// `extern` of its symbol, and the Linux half follows the same rule.
 
 #if freestanding
 
@@ -30,7 +33,7 @@ private nosys() -> i32
 nosys_read(fd: i32, buf: *u8, n: usize) -> isize = isize(nosys())
 
 @export("write", weak)
-nosys_write(fd: i32, buf: *u8, n: usize) -> isize = isize(nosys())
+nosys_write(fd: i32, buf: *const u8, n: usize) -> isize = isize(nosys())
 
 @export("close", weak)
 nosys_close(fd: i32) -> i32 = nosys()
@@ -39,13 +42,13 @@ nosys_close(fd: i32) -> i32 = nosys()
 nosys_lseek(fd: i32, offset: isize, whence: i32) -> isize = isize(nosys())
 
 @export("open", weak)
-nosys_open(path: *u8, flags: i32, ...) -> i32 = nosys()
+nosys_open(path: *const u8, flags: i32, ...) -> i32 = nosys()
 
 @export("openat", weak)
-nosys_openat(dirfd: i32, path: *u8, flags: i32, ...) -> i32 = nosys()
+nosys_openat(dirfd: i32, path: *const u8, flags: i32, ...) -> i32 = nosys()
 
 @export("creat", weak)
-nosys_creat(path: *u8, mode: u32) -> i32 = nosys()
+nosys_creat(path: *const u8, mode: u32) -> i32 = nosys()
 
 @export("fcntl", weak)
 nosys_fcntl(fd: i32, cmd: i32, ...) -> i32 = nosys()
@@ -86,16 +89,16 @@ nosys_getcwd(buf: *u8, size: usize) -> *u8
 nosys_fstat(fd: i32, st: *u8) -> i32 = nosys()
 
 @export("stat", weak)
-nosys_stat(path: *u8, st: *u8) -> i32 = nosys()
+nosys_stat(path: *const u8, st: *u8) -> i32 = nosys()
 
 @export("kill", weak)
 nosys_kill(pid: i32, sig: i32) -> i32 = nosys()
 
 @export("sigprocmask", weak)
-nosys_sigprocmask(how: i32, set: *u8, old: *u8) -> i32 = nosys()
+nosys_sigprocmask(how: i32, set: *const u8, old: *u8) -> i32 = nosys()
 
 @export("nanosleep", weak)
-nosys_nanosleep(req: *u8, rem: *u8) -> i32 = nosys()
+nosys_nanosleep(req: *const u8, rem: *u8) -> i32 = nosys()
 
 @export("clock_gettime", weak)
 nosys_clock_gettime(clock: i32, ts: *Timespec) -> i32 = nosys()
@@ -104,11 +107,11 @@ nosys_clock_gettime(clock: i32, ts: *Timespec) -> i32 = nosys()
 nosys_clock_getres(clock: i32, res: *u8) -> i32 = nosys()
 
 @export("clock_settime", weak)
-nosys_clock_settime(clock: i32, ts: *u8) -> i32 = nosys()
+nosys_clock_settime(clock: i32, ts: *const u8) -> i32 = nosys()
 
 // `clock_nanosleep` answers its error number rather than -1, and leaves `errno` alone.
 @export("clock_nanosleep", weak)
-nosys_clock_nanosleep(clock: i32, flags: i32, req: *u8, rem: *u8) -> i32 = ENOSYS
+nosys_clock_nanosleep(clock: i32, flags: i32, req: *const u8, rem: *u8) -> i32 = ENOSYS
 
 @export("timer_create", weak)
 nosys_timer_create(clock: i32, event: *u8, timer: *i32) -> i32 = nosys()
@@ -123,7 +126,7 @@ nosys_timer_getoverrun(timer: i32) -> i32 = nosys()
 nosys_timer_gettime(timer: i32, value: *u8) -> i32 = nosys()
 
 @export("timer_settime", weak)
-nosys_timer_settime(timer: i32, flags: i32, value: *u8, old: *u8) -> i32 = nosys()
+nosys_timer_settime(timer: i32, flags: i32, value: *const u8, old: *u8) -> i32 = nosys()
 
 @export("posix_openpt", weak)
 nosys_posix_openpt(flags: i32) -> i32 = nosys()

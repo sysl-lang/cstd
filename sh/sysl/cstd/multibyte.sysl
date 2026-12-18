@@ -19,12 +19,12 @@ private const ASCII_END: u32 = 0x80
 
 // The number of bytes in the character at `s`: 0 for the NUL, 1 for any other ASCII byte.
 @export("mblen")
-mblen(s: *u8, n: usize) -> i32 = mbtowc(null, s, n)
+mblen(s: *const u8, n: usize) -> i32 = mbtowc(null, s, n)
 
 // Reads the character at `s` into `*pwc`, unless `pwc` is null, and answers its length as `mblen`
 // does. On an invalid byte `*pwc` is left alone.
 @export("mbtowc")
-mbtowc(pwc: *u32, s: *u8, n: usize) -> i32
+mbtowc(pwc: *u32, s: *const u8, n: usize) -> i32
     if s == null then return 0
     if n == 0 || s[0] >= ASCII_END
         errno = EILSEQ
@@ -46,7 +46,7 @@ wctomb(s: *u8, wc: u32) -> i32
 // NUL when it fits, and answers how many it stored before the NUL. A null `pwcs` stores nothing and
 // counts the whole string, whatever `n` is. An invalid byte answers `(size_t)-1`.
 @export("mbstowcs")
-mbstowcs(pwcs: *u32, s: *u8, n: usize) -> usize
+mbstowcs(pwcs: *u32, s: *const u8, n: usize) -> usize
     var i: usize = 0
     while pwcs == null || i < n
         val b = s[i]
@@ -62,7 +62,7 @@ mbstowcs(pwcs: *u32, s: *u8, n: usize) -> usize
 // when it fits, and answers how many bytes it stored before the NUL. A null `s` stores nothing and
 // counts the whole string, whatever `n` is. A wide character past 0x7F answers `(size_t)-1`.
 @export("wcstombs")
-wcstombs(s: *u8, pwcs: *u32, n: usize) -> usize
+wcstombs(s: *u8, pwcs: *const u32, n: usize) -> usize
     var i: usize = 0
     while s == null || i < n
         val wc = pwcs[i]

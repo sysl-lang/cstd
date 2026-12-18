@@ -12,7 +12,7 @@ import sysl.math.Bits
 private fold(b: u8) -> i32 = if b is 'A'..'Z' then b + 32 else b
 
 @export("strcasecmp")
-strcasecmp(a: *u8, b: *u8) -> i32
+strcasecmp(a: *const u8, b: *const u8) -> i32
     var i: usize = 0
     loop
         val d = fold(a[i]) - fold(b[i])
@@ -20,7 +20,7 @@ strcasecmp(a: *u8, b: *u8) -> i32
         i += 1
 
 @export("strncasecmp")
-strncasecmp(a: *u8, b: *u8, n: usize) -> i32
+strncasecmp(a: *const u8, b: *const u8, n: usize) -> i32
     for i in 0..<n
         val d = fold(a[i]) - fold(b[i])
         if d != 0 || a[i] == 0 then return d
@@ -28,10 +28,10 @@ strncasecmp(a: *u8, b: *u8, n: usize) -> i32
 
 // The locale is a `locale_t`, an opaque pointer; there is only one locale to name.
 @export("strcasecmp_l")
-strcasecmp_l(a: *u8, b: *u8, locale: *u8) -> i32 = strcasecmp(a, b)
+strcasecmp_l(a: *const u8, b: *const u8, locale: *u8) -> i32 = strcasecmp(a, b)
 
 @export("strncasecmp_l")
-strncasecmp_l(a: *u8, b: *u8, n: usize, locale: *u8) -> i32 = strncasecmp(a, b, n)
+strncasecmp_l(a: *const u8, b: *const u8, n: usize, locale: *u8) -> i32 = strncasecmp(a, b, n)
 
 // The index of the least significant set bit, counting the least significant as 1; 0 for 0, whose
 // trailing zeros run the whole width.

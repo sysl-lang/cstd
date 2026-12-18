@@ -74,7 +74,7 @@ checked(r: i64) -> i64
     r
 
 // A pointer, as the kernel takes one.
-addr[T](p: *T) -> u64 = u64(usize(p))
+addr[T](p: *const T) -> u64 = u64(usize(p))
 
 // An integer, as the kernel takes one: its bits at 64, a negative one sign-extended, which is how a
 // descriptor of -1 or `AT_FDCWD` reaches a register.

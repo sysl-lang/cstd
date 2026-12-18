@@ -162,7 +162,7 @@ remquol(x: real, y: real, quo: *i32) -> real = remquo(x, y, quo)
 copysignl(x: real, y: real) -> real = copysign(x, y)
 
 @export("nanl")
-nanl(tag: *u8) -> real = nan(tag)
+nanl(tag: *const u8) -> real = nan(tag)
 
 @export("nextafterl")
 nextafterl(x: real, y: real) -> real = nextafter(x, y)

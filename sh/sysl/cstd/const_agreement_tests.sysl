@@ -1,0 +1,49 @@
+module sh.sysl.cstd
+
+@tests
+
+// A sysl `extern` of a symbol cstd exports is held to the export's signature, pointee `const`
+// included, so each declaration here says what C's header says of an input it only reads. The
+// file compiling is most of the test: an export that took a `*u8` where C reads through a
+// `const char *` is refused at the export, naming the declaration. The standard library's own
+// `strlen`, `memmove` and `memchr` declarations are three such externs in every compilation.
+
+private extern "strlen" decl_strlen(s: *const u8) -> usize
+private extern "strncmp" decl_strncmp(a: *const u8, b: *const u8, n: usize) -> i32
+private extern "memcmp" decl_memcmp(a: *const u8, b: *const u8, n: usize) -> i32
+private extern "memcpy" decl_memcpy(dst: *u8, src: *const u8, n: usize) -> *u8
+private extern "strspn" decl_strspn(s: *const u8, accept: *const u8) -> usize
+private extern "strchr" decl_strchr(s: *const u8, c: i32) -> *const u8
+private extern "strstr" decl_strstr(haystack: *const u8, needle: *const u8) -> *const u8
+private extern "strcasecmp" decl_strcasecmp(a: *const u8, b: *const u8) -> i32
+private extern "strftime" decl_strftime(dst: *u8, max: usize, fmt: *const u8, tm: *const Tm) -> usize
+
+@test("a declaration reading through const inputs reaches cstd's definition")
+const_inputs_reach_the_definitions()
+    val text = c"hello, world"
+    assert(decl_strlen(text) == 12)
+    assert(decl_strncmp(text, c"help", 3) == 0)
+    assert(decl_strncmp(text, c"help", 4) < 0)
+    assert(decl_memcmp(text, c"hello", 5) == 0)
+    assert(decl_strspn(text, c"leh") == 4)
+    assert(decl_strcasecmp(c"ABC", c"abc") == 0)
+
+@test("a search through a const input answers a const pointer into it")
+const_searches_answer_into_the_input()
+    val text = c"hello, world"
+    assert(decl_strchr(text, 'w') == &text[7])
+    assert(decl_strchr(text, 'z') == null)
+    assert(decl_strstr(text, c"world") == &text[7])
+    assert(decl_strstr(text, c"") == text)
+
+@test("a const source is copied and a const broken-down time is formatted")
+const_sources_are_read()
+    var out: [16]u8
+    assert(decl_memcpy(&out[0], c"abc", 4) == &out[0])
+    assert(out[0] == 'a' && out[2] == 'c' && out[3] == 0)
+    var tm: Tm
+    tm.tm_year = 73
+    tm.tm_mon = 8
+    tm.tm_mday = 16
+    assert(decl_strftime(&out[0], out.len, c"%Y-%m-%d", &tm) == 10)
+    assert(out[0] == '1' && out[4] == '-' && out[9] == '6')
