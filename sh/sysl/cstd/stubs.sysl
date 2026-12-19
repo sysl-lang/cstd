@@ -23,7 +23,7 @@ import sysl.raw.ptr_cast
 // absent. It answers null and leaves `errno` alone, as POSIX's `getenv` sets none; the Linux half's
 // strong definition over `environ` replaces it.
 @export("getenv", weak)
-nosys_getenv(name: *u8) -> *u8 = null
+nosys_getenv(name: *const u8) -> *u8 = null
 
 private nosys() -> i32
     errno = ENOSYS
@@ -69,16 +69,16 @@ nosys_dup2(fd: i32, to: i32) -> i32 = nosys()
 nosys_pipe(fds: *i32) -> i32 = nosys()
 
 @export("unlink", weak)
-nosys_unlink(path: *u8) -> i32 = nosys()
+nosys_unlink(path: *const u8) -> i32 = nosys()
 
 @export("rmdir", weak)
-nosys_rmdir(path: *u8) -> i32 = nosys()
+nosys_rmdir(path: *const u8) -> i32 = nosys()
 
 @export("mkdir", weak)
-nosys_mkdir(path: *u8, mode: u32) -> i32 = nosys()
+nosys_mkdir(path: *const u8, mode: u32) -> i32 = nosys()
 
 @export("chdir", weak)
-nosys_chdir(path: *u8) -> i32 = nosys()
+nosys_chdir(path: *const u8) -> i32 = nosys()
 
 @export("getcwd", weak)
 nosys_getcwd(buf: *u8, size: usize) -> *u8

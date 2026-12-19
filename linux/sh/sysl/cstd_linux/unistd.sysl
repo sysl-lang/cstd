@@ -67,16 +67,16 @@ dup2(fd: i32, to: i32) -> i32
 pipe(fds: *i32) -> i32 = i32(checked(call(SYS_PIPE2, addr(fds), 0)))
 
 @export("unlink")
-unlink(path: *u8) -> i32 = i32(checked(call(SYS_UNLINKAT, arg(AT_FDCWD), addr(path), 0)))
+unlink(path: *const u8) -> i32 = i32(checked(call(SYS_UNLINKAT, arg(AT_FDCWD), addr(path), 0)))
 
 @export("rmdir")
-rmdir(path: *u8) -> i32 = i32(checked(call(SYS_UNLINKAT, arg(AT_FDCWD), addr(path), AT_REMOVEDIR)))
+rmdir(path: *const u8) -> i32 = i32(checked(call(SYS_UNLINKAT, arg(AT_FDCWD), addr(path), AT_REMOVEDIR)))
 
 @export("mkdir")
-mkdir(path: *u8, mode: u32) -> i32 = i32(checked(call(SYS_MKDIRAT, arg(AT_FDCWD), addr(path), arg(mode))))
+mkdir(path: *const u8, mode: u32) -> i32 = i32(checked(call(SYS_MKDIRAT, arg(AT_FDCWD), addr(path), arg(mode))))
 
 @export("chdir")
-chdir(path: *u8) -> i32 = i32(checked(call(SYS_CHDIR, addr(path))))
+chdir(path: *const u8) -> i32 = i32(checked(call(SYS_CHDIR, addr(path))))
 
 // The kernel answers the length it wrote; C answers the buffer.
 @export("getcwd")

@@ -50,13 +50,13 @@ private global_locale() -> *u8 = ptr_cast(~usize(0))
 
 private is_category(category: i32) -> bool = LC_CTYPE <= category <= LC_ALL
 
-private is_c_name(name: *nonnull u8) -> bool =
+private is_c_name(name: *const nonnull u8) -> bool =
     name[0] == 0 || strcmp(name, c"C") == 0 || strcmp(name, c"POSIX") == 0
 
 private val C_NAME: *u8 = c"C"
 
 @export("setlocale")
-setlocale(category: i32, name: *u8) -> *u8
+setlocale(category: i32, name: *const u8) -> *u8
     if !is_category(category) then return null
     name.nonnull() match
         None -> C_NAME
@@ -112,7 +112,7 @@ localeconv() -> *Lconv
 // that is no category is `EINVAL`, and a name other than the C locale's is `ENOENT`. `base` is
 // never changed, since the locale it names is already the only one there is.
 @export("newlocale")
-newlocale(mask: i32, name: *u8, base: *u8) -> *u8
+newlocale(mask: i32, name: *const u8, base: *u8) -> *u8
     val given = if mask & ~LC_ALL_MASK != 0 then None else name.nonnull()
     if given is None
         errno = EINVAL
